@@ -744,6 +744,11 @@ test('rectangle adds topmost eligible objects once across all cells, in either d
   assert.deepEqual(model.multi.map(row => row.id), ['web-piece-group-1', 'c']);
   view.toggleMulti(3.2, 6.4, 1000, 1000);
   assert.deepEqual(model.multi.map(row => row.id), ['web-piece-group-1', 'c']);
+  view.toggleMulti(16, 6.4);
+  view.toggleMulti(16, 25.6, 3.2, 6.4, true);
+  assert.deepEqual(model.multi.map(row => row.id), ['c'], 'toggle group only once despite hitting both members');
+  view.toggleMulti(3.2, 6.4, 16, 25.6, true);
+  assert.deepEqual(model.multi.map(row => row.id), ['web-piece-group-1']);
 });
 
 test('shift-click toggles multi-select, combine regroups and disbands in one undo unit', () => {

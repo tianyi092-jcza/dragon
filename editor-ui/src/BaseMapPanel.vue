@@ -119,7 +119,7 @@ function undoKey(event) {
 }
 function cancelKey(event) {
   if (event.key !== 'Escape') return;
-  if (pointer?.right) { event.preventDefault(); pointer = null; selectionBox.value = null; }
+  if (pointer?.right || pointer && shiftSelect && !objectDragging) { event.preventDefault(); pointer = null; selectionBox.value = null; }
   if (objectDragging) { event.preventDefault(); pointer = null; objectDragging = false; props.actions.cancelObjectMove(); }
   if (contextPosition.value) { event.preventDefault(); contextPosition.value = null; canvas.value.focus({ preventScroll: true }); }
   if (materialPointer || materialKeyboard) {
@@ -157,9 +157,9 @@ function down(event) {
   pointer = { id: event.pointerId, x: event.offsetX, y: event.offsetY, startX: event.offsetX, startY: event.offsetY, moved: false };
   canvas.value.setPointerCapture(event.pointerId);
   canvas.value.focus({ preventScroll: true });
+  shiftSelect = event.shiftKey;
   if (rightGesture) { pointer.right = true; return; }
-  if (event.shiftKey) {
-    shiftSelect = true;
+  if (shiftSelect) {
     if (!placementLocked.value) objectDragging = props.model.multi?.length
       ? props.actions.beginMultiMove(event.offsetX, event.offsetY, true)
       : props.actions.beginObjectMove(event.offsetX, event.offsetY, true);
@@ -194,7 +194,7 @@ function trackCopyEdge() {
 function move(event) {
   if (!pointer || props.busy || pointer.id !== event.pointerId) return;
   if (Math.hypot(event.offsetX - pointer.startX, event.offsetY - pointer.startY) > 3) pointer.moved = true;
-  if (pointer.right && pointer.moved) {
+  if (pointer.moved && (pointer.right || shiftSelect && !objectDragging)) {
     selectionBox.value = { left: `${Math.min(pointer.startX,event.offsetX)}px`, top: `${Math.min(pointer.startY,event.offsetY)}px`, width: `${Math.abs(pointer.startX-event.offsetX)}px`, height: `${Math.abs(pointer.startY-event.offsetY)}px` };
   } else if (!pointer.right && pointer.moved) {
     if (objectDragging) props.actions.previewObjectMove(event.offsetX, event.offsetY);
@@ -205,17 +205,16 @@ function move(event) {
 }
 function up(event) {
   if (!pointer || pointer.id !== event.pointerId) return;
-  if (pointer.right) {
-    move(event);
+  if (pointer.right || shiftSelect || objectDragging) move(event); // Include the release position.
+  if (pointer.right || shiftSelect && pointer.moved && !objectDragging) {
     const { moved, startX, startY } = pointer;
     pointer = null; selectionBox.value = null;
     if (props.busy) return;
     if (!moved) void openContext(event);
-    else props.actions.toggleMulti(startX, startY, event.offsetX, event.offsetY);
+    else props.actions.toggleMulti(startX, startY, event.offsetX, event.offsetY, shiftSelect);
     return;
   }
   if (shiftSelect) {
-    move(event); // Use the release position, even without a final pointermove.
     shiftSelect = false;
     if (objectDragging) {
       objectDragging = false;
@@ -231,7 +230,6 @@ function up(event) {
     pointer = null; return;
   }
   if (objectDragging) {
-    move(event);
     objectDragging = false;
     if (pointer.moved) { props.actions.commitObjectMove(); pointer = null; return; }
     // 无位移的按下即普通单击：先取消拖拽态，再走 pick，落在已选对象上正好切换取消选中。
@@ -419,7 +417,7 @@ onBeforeUnmount(() => {
     <div v-if="model.atlasError" class="base-map-problems" role="alert"><span>{{ model.atlasError }}</span><ElButton @click="actions.retryAtlas()">重試</ElButton></div>
     <div v-if="model.diagnostics?.length" class="base-map-problems" role="alert"><div v-for="problem in model.diagnostics" :key="problem.index"><span>{{ problem.message }}</span><ElButton :disabled="!Number.isInteger(problem.x) || !Number.isInteger(problem.y)" title="定位底圖格" @click="actions.focusDiagnostic(problem.index)">定位</ElButton></div></div>
       <div ref="host" class="base-map-canvas-host">
-        <canvas ref="canvas" class="base-map-canvas" tabindex="0" aria-description="點選單格、Shift 多選或右鍵框選後按 Ctrl+C 複製圖塊，再點選目標格按 Ctrl+V 貼上。選取素材後以方向鍵逐格移動，Enter或空白鍵放置，Esc取消；選取地圖物件後右鍵或Shift+F10開啟操作。" @keydown="moveMaterialKeyboard" @blur="cancelMaterial" :aria-label="model.gameScoped ? '可編輯遊戲地圖' : '可編輯基礎地圖'" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="pointer = null; selectionBox = null; objectDragging = false; actions.cancelObjectMove()" @lostpointercapture="pointer = null; selectionBox = null; objectDragging = false; actions.cancelObjectMove()" @contextmenu.prevent="!rightGesture && openContext($event)" @wheel.prevent="contextPosition = null; !busy && actions.zoom($event.deltaY < 0 ? 1.2 : 1 / 1.2, $event.offsetX, $event.offsetY)" />
+        <canvas ref="canvas" class="base-map-canvas" tabindex="0" aria-description="Shift 點選或框選可切換選取狀態；從已選裝飾按 Shift 拖曳可複製。點選單格或右鍵框選後按 Ctrl+C 複製圖塊，再點選目標格按 Ctrl+V 貼上。選取素材後以方向鍵逐格移動，Enter或空白鍵放置，Esc取消；選取地圖物件後右鍵或Shift+F10開啟操作。" @keydown="moveMaterialKeyboard" @blur="cancelMaterial" :aria-label="model.gameScoped ? '可編輯遊戲地圖' : '可編輯基礎地圖'" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="pointer = null; selectionBox = null; objectDragging = false; actions.cancelObjectMove()" @lostpointercapture="pointer = null; selectionBox = null; objectDragging = false; actions.cancelObjectMove()" @contextmenu.prevent="!rightGesture && openContext($event)" @wheel.prevent="contextPosition = null; !busy && actions.zoom($event.deltaY < 0 ? 1.2 : 1 / 1.2, $event.offsetX, $event.offsetY)" />
         <div v-if="selectionBox" aria-hidden="true" class="base-map-selection-box" :style="selectionBox" />
         <div v-show="!model.cellMap" ref="floating" class="base-map-floating" :style="floatingPosition ? { left: `${floatingPosition.x}px`, top: `${floatingPosition.y}px`, bottom: 'auto' } : {}" aria-label="浮動圖層工具">
         <ElCard :body-style="{ padding: '4px' }">

@@ -439,6 +439,20 @@ try {
   console.log('PASS grouped and screenshot ungrouped fragments split to independent cells; one undo, unchanged terrain/geography/minimap, save+reload and per-cell picking');
   }
   async function verifyRectangle(gp) {
+    for (const button of ['left', 'right']) {
+      await page.keyboard.down('Shift');
+      await page.mouse.move(gp.x,gp.y); await page.mouse.down({button});
+      await page.mouse.move(gp.x+10,gp.y+8,{steps:4});
+      await panel.locator('.base-map-selection-box').waitFor();
+      await page.mouse.up({button}); await page.keyboard.up('Shift');
+      await canvas.press('Delete');
+      const dialog=page.getByRole('dialog',{name:'刪除地圖物件'});
+      if (button==='left') {
+        await dialog.getByRole('button',{name:'取消'}).click();
+        await dialog.waitFor({state:'hidden'});
+      }
+      else assert.equal(await dialog.isVisible(),false,'second Shift rectangle deselected every hit');
+    }
     for (const locked of [false, true]) {
       if (locked) await panel.getByRole('button', {name:'鎖圖',exact:true}).click();
       await page.mouse.move(gp.x,gp.y); await page.mouse.down({button:'right'});

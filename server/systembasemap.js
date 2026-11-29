@@ -55,15 +55,19 @@ export function validateSystemBaseMap(template, sha256hex) {
   const entries = Object.entries(content.cities).sort((a,b) => a[1].runtimeSlot - b[1].runtimeSlot);
   if (entries.length > 512 || entries.some(([id, city], slot) => city.cityId !== id || city.runtimeSlot !== slot))
     throw new RangeError('invalid template city identities');
-  const mapCities = Object.fromEntries(entries.filter(([id, city]) => {
+  const placedEntries = entries.filter(([id, city]) => {
     if (placed.has(id)) return true;
     if (city.x != null || city.y != null || !city.battleMapId || city.troops_cap == null)
       throw new RangeError('invalid unplaced template city');
     return false;
-  }));
+  });
+  const mapCities = Object.fromEntries(placedEntries);
   const compiled = compileGameSource({ schemaVersion: GAMESOURCE_SCHEMA, gameId: 'system-base-map-check',
     ruleProfile: GAME_RULE_PROFILE, sourceRef: { kind: 'system-base-map-check', sourceId: 'system-base-map', revision: digest, digest },
-    map: content.map, componentDefinitions: content.componentDefinitions, cities: mapCities,
+    // The template catalog can have unplaced reserves between placed slots. Only
+    // this chapterless validation projection is dense; mapCities keeps the real slots.
+    map: content.map, componentDefinitions: content.componentDefinitions,
+    cities: Object.fromEntries(placedEntries.map(([id, city], runtimeSlot) => [id, { ...city, runtimeSlot }])),
     compatibilityAssets: content.compatibilityAssets, chapters: {}, chapterOrder: [],
     localModel: { draftRevision: '1' } }, sha256hex, { mapExtent: true });
   Object.values(content.cities).forEach(city => {

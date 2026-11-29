@@ -241,7 +241,7 @@ export function createMapCanvas({ publish, stage, gameId = 'system-base-map', sp
     }
     if (multi.length && !moving) {
       const cells = multiCells();
-      context.strokeStyle = '#ff9900'; context.lineWidth = 1;
+      context.strokeStyle = '#ffffff'; context.lineWidth = 1;
       cells.forEach(([x, y]) => context.strokeRect(((x - source.map.bounds.minX) * 16 - view.x) * view.zoom, ((y - source.map.bounds.minY) * 16 - view.y) * view.zoom, cell, cell));
     }
     if (moving && objectMove.cells.length) {
@@ -473,7 +473,7 @@ export function createMapCanvas({ publish, stage, gameId = 'system-base-map', sp
   // Shift+click toggles the topmost object: a generic group when the decor
   // belongs to one (city groups never join multi-select), else the decor.
   // Roads/cities are rejected for grouping. Plain clicks still use pick().
-  function toggleMulti(sx, sy, endX, endY) {
+  function toggleMulti(sx, sy, endX, endY, invert = endX === undefined) {
     if (cellValues) {
       const a=snappedCell(sx,sy), b=endX===undefined?a:snappedCell(endX,endY,true);
       if (!a || !b) return {toggled:false};
@@ -484,7 +484,7 @@ export function createMapCanvas({ publish, stage, gameId = 'system-base-map', sp
         if (toggle && entries.has(id)) entries.delete(id); else entries.set(id,{kind:'cell',id,x,y,name:`${x}, ${y}`});
       };
       if (selected) add(selected.x,selected.y,false);
-      for(let y=Math.min(a.y,b.y);y<=Math.max(a.y,b.y);y++) for(let x=Math.min(a.x,b.x);x<=Math.max(a.x,b.x);x++) add(x,y,endX===undefined);
+      for(let y=Math.min(a.y,b.y);y<=Math.max(a.y,b.y);y++) for(let x=Math.min(a.x,b.x);x<=Math.max(a.x,b.x);x++) add(x,y,invert);
       selected=null; multi=[...entries.values()]; placement=null; objectMove=null;draw();facts();return {toggled:true,multi};
     }
     if (!source || locked.decor || !visible.decor) return { toggled: false };
@@ -516,11 +516,14 @@ export function createMapCanvas({ publish, stage, gameId = 'system-base-map', sp
       selected = null;
     }
     const entries = new Map(multi.map(row => [`${row.kind}:${row.id}`, row]));
+    const hits = new Set();
     for (const item of items) {
       const group = selectableGroupOf(item.id);
       const entry = group ? { kind: 'group', id: group.id, name: group.label } : { kind: 'decor', id: item.id, name: source.componentDefinitions[item.definitionRef].name || item.definitionRef };
       const key = `${entry.kind}:${entry.id}`;
-      if (!range && entries.has(key)) entries.delete(key);
+      if (hits.has(key)) continue;
+      hits.add(key);
+      if (invert && entries.has(key)) entries.delete(key);
       else entries.set(key, entry);
     }
     if (range) selected = null;

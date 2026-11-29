@@ -128,6 +128,22 @@ try {
   const detachedMap=reopened.capture();assert.equal(detachedMap.digest,detached.digest);
   assert.deepEqual(detachedMap.template.content.map.placements.find(p=>p.id===leaf.id),leaf);
   assert.ok(detachedMap.template.content.map.roads.every(r=>![r.fromCityId,r.toCityId].includes(leaf.cityId)));
+  // Bind a later reserve before its predecessor. Only the private compilation
+  // gets dense slots, never the stored city identities or map bindings.
+  const reserves = structuredClone(detachedMap.template), catalog = reserves.content.cities;
+  const n = Object.keys(catalog).length;
+  for (const [i,name] of ['柳城','善無'].entries()) {
+    const cityId = `reserve-${i}`;
+    catalog[cityId] = { ...catalog['city-000'], cityId, runtimeSlot:n+i, name, battleMapId:'ki-1995:siege:0', troops_cap:100 };
+    delete catalog[cityId].x; delete catalog[cityId].y;
+  }
+  reopened.save('admin',reserves);
+  const pieceId = `system-base-map#city-piece-${'f'.repeat(64)}`;
+  const bind = reopened.edit('admin',[{op:'cell-stamp',tile:205,x:383,y:255,pieceId},{op:'city-bind',cityId:'reserve-1',pieceId}],{});
+  const reread = reopened.capture(); assert.equal(reread.digest,bind.digest);
+  assert.deepEqual(reread.template.content.cities['reserve-0'],catalog['reserve-0']);
+  assert.deepEqual(reread.template.content.cities['reserve-1'],{...catalog['reserve-1'],x:383,y:255});
+  assert.equal(reread.template.content.map.placements.find(p=>p.id===pieceId).cityId,'reserve-1');
   const concurrentStorage = openStorage(join(directory, 'concurrent.sqlite'));
   try {
     let finish, requests = 0;
