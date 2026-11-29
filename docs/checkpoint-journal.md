@@ -2,6 +2,10 @@
 
 長期架構、約定與命令見[專案記憶](../AGENTS.md)，格式與轉換細節見[單格地圖合同](single-cell-map-migration.md)。本頁記交付時的證據與缺口，不授權部署或遷移。
 
+## COPY-EDGE-PAN｜雙工作台 Shift 複製拖曳靠邊平移（本地）
+
+基礎地圖與遊戲地圖共用畫布：有效複製拖曳進入畫布內側邊緣時，沿對應方向持續捲動並用新視野重算落格；一般拖動不變，預覽不寫入。畫布測試 34/34（含四邊、邊界、保留原件）；隔離 Chromium `verify_map_canvas_select_disband_browser.mjs` 的 `--base-copy-edge`、`--game-copy-edge` 分別驗過停住指標仍平移、放手後一次撤銷。build/check、Vue LSP 通過；無 Lens 工具。未部署，未改真實地圖。
+
 ## CELL-MAP-DEPLOY｜生產已切換程式，未轉圖或重發遊戲
 
 - `sadcloud` 部署 `d433c55`。切換前唯讀匯出當時唯一在架遊戲的 1.0 pin／包（19 章、6 資產），以候選程式及臨時 SQLite、分發桶與新 Chromium 實驗：前兩章 195 城開局、追加保存、跨章及標題讀回通過；不是既有玩家存檔或全戰役驗收。

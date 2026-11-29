@@ -175,6 +175,22 @@ function down(event) {
     try { objectDragging = props.actions.beginObjectMove(event.offsetX, event.offsetY) === true; } catch { objectDragging = false; }
   }
 }
+let copyFrame = 0;
+function trackCopyEdge() {
+  if (copyFrame) return;
+  const drag = pointer;
+  let previous = performance.now();
+  function tick() {
+    copyFrame = 0;
+    if (pointer !== drag || !objectDragging || !shiftSelect || placementLocked.value) return;
+    const now = performance.now();
+    if (props.actions.panCopyAtEdge(drag.x, drag.y, now - previous)) {
+      previous = now;
+      copyFrame = requestAnimationFrame(tick);
+    }
+  }
+  copyFrame = requestAnimationFrame(tick);
+}
 function move(event) {
   if (!pointer || props.busy || pointer.id !== event.pointerId) return;
   if (Math.hypot(event.offsetX - pointer.startX, event.offsetY - pointer.startY) > 3) pointer.moved = true;
@@ -185,6 +201,7 @@ function move(event) {
     else if (!panLocked.value && !shiftSelect) props.actions.pan(pointer.x - event.offsetX, pointer.y - event.offsetY);
   }
   pointer.x = event.offsetX; pointer.y = event.offsetY;
+  if (pointer.moved && objectDragging && shiftSelect) trackCopyEdge();
 }
 function up(event) {
   if (!pointer || pointer.id !== event.pointerId) return;
@@ -350,6 +367,7 @@ onMounted(() => {
   document.addEventListener('pointerdown', dismissContext);
 });
 onBeforeUnmount(() => {
+  cancelAnimationFrame(copyFrame);
   cancelMaterial();
   window.removeEventListener('keydown', cancelKey);
   window.removeEventListener('blur', cancelMaterial);

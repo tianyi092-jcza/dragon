@@ -11,7 +11,7 @@ export function createMapWorkbench({ api, work, publish, confirm, gameId = null 
   controller = createMapController({ api, work, publish, confirm, gameId,
     paint: (source, checkPositions, unchangedCatalog) => { canvas.setSource(source, checkPositions, unchangedCatalog); void atlas.setSource(source); } });
   return Object.freeze({ ...controller, actions: Object.freeze({ ...controller.actions,
-    attach: canvas.attach, resize: canvas.resize, pick: canvas.pick, pan: canvas.pan, zoom: canvas.zoom,
+    attach: canvas.attach, resize: canvas.resize, pick: canvas.pick, pan: canvas.pan, panCopyAtEdge: canvas.panCopyAtEdge, zoom: canvas.zoom,
     fit: canvas.fit, grid: canvas.grid, locate: canvas.locate, focusDiagnostic: canvas.focusDiagnostic, selectGroup: canvas.selectGroup, layer: canvas.layer, previewMaterial: canvas.previewMaterial, retryAtlas: atlas.retry,
     previewPlacement: canvas.previewPlacement, cancelPlacement: canvas.cancelPlacement,
     beginObjectMove: canvas.beginObjectMove, previewObjectMove: canvas.previewObjectMove,

@@ -51,7 +51,7 @@ template.content.selectionGroups = template.content.selectionGroups.filter(group
 const originalLayers = composeMapLayers(template.content, { draft: true });
 assert.ok(gx, 'grouped member must exist');
 
-const gameMode = process.argv.includes('--game-rectangle-delete');
+const gameMode = process.argv.includes('--game-rectangle-delete') || process.argv.includes('--game-copy-edge');
 const gameId = '11111111-1111-4111-8111-111111111111';
 const storage = openStorage(':memory:');
 const store = new SystemBaseMapStore({ storage, principal: () => ({ id: 'fixture', role: 'admin', must_change: false }), loadInitialTemplate: async () => template });
@@ -131,7 +131,26 @@ try {
     return { x: box.x + sx, y: box.y + sy, rx: sx, ry: sy };
   };
   const menu = () => panel.getByRole('dialog', { name: '物件操作', exact: true });
-  if (process.argv.includes('--shift-copy')) {
+  if (gameMode && process.argv.includes('--game-copy-edge') || process.argv.includes('--base-copy-edge')) {
+    await panel.getByRole('button', { name:'全圖', exact:true }).click();
+    const start = await viewOf(standalone.x, standalone.y), box = await canvas.boundingBox();
+    await canvas.click({ position: { x: start.rx, y: start.ry } });
+    // Zoom around the grip; it stays under the pointer while new terrain moves offscreen.
+    for (let i = 0; i < 9; i++) await canvas.dispatchEvent('wheel', {clientX:start.x,clientY:start.y,deltaY:-100});
+    await page.keyboard.down('Shift'); await page.mouse.move(start.x,start.y); await page.mouse.down();
+    await page.mouse.move(box.x + (standalone.x < 192 ? box.width - 2 : 2),box.y + box.height / 2, { steps:4 });
+    const pixels = await canvas.evaluate(node => node.toDataURL());
+    await page.waitForFunction(({selector,pixels}) => document.querySelector(selector).toDataURL() !== pixels,
+      {selector:(gameMode ? '#game-map-editor' : '#base-map-editor') + ' .base-map-canvas',pixels});
+    const save = panel.getByRole('button', { name:'保存', exact:true });
+    assert.equal(await save.isEnabled(),false);
+    await page.mouse.move(box.x + box.width / 2,box.y + box.height / 2);
+    await page.mouse.up(); await page.keyboard.up('Shift');
+    await panel.getByRole('button',{name:'撤銷',exact:true}).click();
+    assert.equal(await save.isEnabled(),false);
+    assert.deepEqual(errors,[]); assert.deepEqual(failures,[]);
+    console.log('PASS stationary Shift-copy edge pan and single undo:',gameMode ? 'game' : 'base');
+  } else if (process.argv.includes('--shift-copy')) {
     await panel.getByRole('button', { name:'全圖', exact:true }).click();
     const start = await viewOf(standalone.x, standalone.y), end = await viewOf(standalone.x + 6, standalone.y + 3);
     await canvas.click({ position: { x: start.rx, y: start.ry } });

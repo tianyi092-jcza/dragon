@@ -76,6 +76,30 @@ test('Shift-drag copies selected decorations once in layer order; preview keeps 
   assert.equal(batches.length, 1);
 });
 
+test('stationary copy grip tracks all four edges to map limits without staging', () => {
+  const { source } = recipeFixture(), edits = [];
+  Object.assign(source.map.bounds, { width:12, height:12 });
+  Object.assign(source.map.base, { terrainRef:Array(144).fill(16), geography:Array(144).fill(0) });
+  source.map.decorations = [{ id:'original', definitionRef:'tile-166', x:5, y:5 }];
+  const view = createMapCanvas({publish() {}, stage: batch => edits.push(batch)});
+  view.attach(canvas(),null); view.setSource(source); view.resize(64,64); view.fit(); view.zoom(3);
+  view.pick(24,24); assert.ok(view.beginObjectMove(24,24));
+  assert.equal(view.panCopyAtEdge(1,1,50),false, 'ordinary moves do not scroll');
+  view.cancelObjectMove(); assert.ok(view.beginObjectMove(24,24,true));
+  for (const [edge, target] of [[1,0],[63,11]]) {
+    assert.equal(view.panCopyAtEdge(32,32,50),false);
+    assert.equal(view.panCopyAtEdge(edge,edge,50),true);
+    for (let i=0;i<10;i++) view.panCopyAtEdge(edge,edge,50);
+    assert.equal(view.panCopyAtEdge(edge,edge,50),false, 'stop at the actual boundary');
+    const preview = view.previewObjectMove(edge,edge);
+    assert.deepEqual([preview.toX,preview.toY],[target,target]);
+  }
+  assert.equal(edits.length,0); view.commitObjectMove();
+  assert.equal(edits.length,1); assert.equal(view.panCopyAtEdge(1,1,50),false);
+  const after = previewMapEdits(source,edits[0]);
+  assert.deepEqual(after.map.decorations.map(d => [d.x,d.y]), [[5,5],[11,11]]);
+});
+
 test('default workspace publishes 238 atomic cards and four preview-only city groups without changing existing combinations', () => {
   const { source } = recipeFixture(), before = JSON.stringify(source);
   let model;

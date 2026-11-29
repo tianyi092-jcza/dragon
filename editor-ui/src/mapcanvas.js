@@ -7,7 +7,7 @@ import { renderMinimapPixels } from '../../web/src/content/authoring/minimap.js'
 import { componentCells, createDecorationPicker } from '../../web/src/editor/componenttools.js';
 import { mapObjectParts } from '../../web/src/editor/mapobjectmove.js';
 import { mapPositionProblems } from '../../web/src/editor/mappositionvalidation.js';
-import { fitViewport, panViewport, screenToWorld, zoomAt } from '../../web/src/editor/viewport.js';
+import { edgePanDelta, fitViewport, panViewport, screenToWorld, zoomAt } from '../../web/src/editor/viewport.js';
 import { catalogLayer } from './mapcataloglayers.js';
 import { projectAtomicSpriteCatalog } from './mapatomiccatalog.js';
 import { planCityGroupPlacement, materializeCityGroupPlacement } from '../../web/src/editor/citygroupplacement.js';
@@ -340,10 +340,13 @@ export function createMapCanvas({ publish, stage, gameId = 'system-base-map', sp
     draw();
     publish({ objectMove: objectMove ? { ...objectMove } : null });
   }
-  function previewObjectMove(sx, sy) {
+  function previewObjectMove(sx, sy, viewMoved = false) {
     if (!objectMove || !source) return objectMove ? { ...objectMove } : null;
     const cell = snappedCell(sx, sy);
-    if (objectMove.started && cell?.x === objectMove.pointerX && cell?.y === objectMove.pointerY) return { ...objectMove };
+    if (objectMove.started && cell?.x === objectMove.pointerX && cell?.y === objectMove.pointerY) {
+      if (viewMoved) draw();
+      return { ...objectMove };
+    }
     objectMove.started = true;
     objectMove.pointerX = cell?.x;
     objectMove.pointerY = cell?.y;
@@ -917,6 +920,16 @@ export function createMapCanvas({ publish, stage, gameId = 'system-base-map', sp
       draw(); facts();
     },
     previewMaterial(target, id) { if (target) { thumbnails.set(id, target); drawThumbnail(target, id); } else thumbnails.delete(id); },
+    panCopyAtEdge(x, y, elapsed) {
+      if (!objectMove?.copy || x < 0 || y < 0 || x >= size.width || y >= size.height) return false;
+      const [dx, dy] = edgePanDelta([x, y], size, elapsed);
+      if (!dx && !dy) return false;
+      const next = panViewport(view, dx, dy, size, world());
+      if (next.x === view.x && next.y === view.y) return false;
+      view = next;
+      previewObjectMove(x, y, true);
+      return true;
+    },
     pan(dx, dy) { placement = null; objectMove = null; if (source) { view = panViewport(view, dx, dy, size, world()); draw(); } },
     zoom(factor, x = size.width / 2, y = size.height / 2) { placement = null; objectMove = null; if (source) { view = zoomAt(view, view.zoom * factor, [x, y], size, world()); draw(); facts(); } },
     fit() { placement = null; objectMove = null; if (source) { view = fitViewport(size, world()); draw(); facts(); } },
