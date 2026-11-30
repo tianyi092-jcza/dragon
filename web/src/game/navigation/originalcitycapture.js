@@ -200,26 +200,35 @@ export function paint8A1E(sc, city) {
   }
 }
 
-function neighbour(city, index, at) {
+function neighbour(city, index, at, gridCities) {
   if (
     !Object.hasOwn(city, "strategicNeighbours") ||
     !Array.isArray(city.strategicNeighbours) ||
     !Object.hasOwn(city.strategicNeighbours, index)
   )
     stop(at, `missing strategicNeighbours[${index}]`);
-  return own(city.strategicNeighbours, index, 255, at);
+  if (gridCities?.length > 255 && Array.isArray(city.neighbourCityIds) && !city.raw) {
+    const id = city.neighbourCityIds[index];
+    if (id === null) return null;
+    const slot = own(city.strategicNeighbours, index, gridCities.length - 1, at);
+    if (gridCities[slot]?.cityId !== id && gridCities[slot]?.cityId != null) stop(at,'grid neighbour identity');
+    return slot;
+  }
+  const value = own(city.strategicNeighbours, index, 255, at);
+  return value === 255 ? null : value;
 }
 function borders88CC(sc, city) {
   const owner = ownerByte(city, "88E0"); // AL survives all four890A calls.
+  const gridCities = scenarioGridRoadContext(sc) ? sc.cities : null;
   let dl = 1;
   for (let index = 0; index < 4; index++) {
-    const next = neighbour(city, index, "88EB");
-    if (next === 255) continue; //88F0 bypasses88FD: no DL shift.
+    const next = neighbour(city, index, "88EB", gridCities);
+    if (next === null) continue; //88F0 bypasses88FD: no DL shift.
     const other = cityAt(sc, next, "8915");
     let dh = 1,
       reverse = 0;
     for (; reverse < 4; reverse++, dh <<= 1)
-      if (neighbour(other, reverse, "8915") === city.idx) break;
+      if (neighbour(other, reverse, "8915", gridCities) === city.idx) break;
     //891E returns only890A;88FD still advances DL and the outer loop.
     if (reverse < 4) {
       const same = owner === ownerByte(other, "891F");

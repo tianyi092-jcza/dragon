@@ -20,7 +20,9 @@ import { decodePNG } from '../server/pngio.js';
 import { MINIMAP_SIZES, renderMinimapPixels } from '../web/src/content/authoring/minimap.js';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mapExtentOptionFor } from '../server/copyprofile.js';
+import { installLargeGrid } from './verify_grid_road_capacity.mjs';
+import { admitChapterCity } from '../web/src/content/authoring/gamesource.js';
+import { mapExtentOptionFor, syncRoadEndpoints } from '../server/copyprofile.js';
 import { prepareScenario } from '../web/src/game/scenarioassembly.js';
 import { applyMapWorkspaceEdits } from '../server/mapworkspace.js';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -155,8 +157,20 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   assert.ok(s0.data.blockedReason?.includes('重新检验'));
 
   const devSample = process.argv.includes('--dev-cell-player');
-  const single = devSample || process.argv.includes('--cell-player');
+  const large = process.argv.includes('--large-grid-player');
+  const single = large || devSample || process.argv.includes('--cell-player');
   let baseline = initialized.data.data;
+  if (large) {
+    const {placements,bounds}=installLargeGrid(baseline);
+    for (const p of placements) {
+      const c=baseline.cities[p.cityId];
+      if (c.runtimeSlot>=192) admitChapterCity(baseline,p.cityId,c.troops_cap,c.battleMapId,bounds);
+      else for(const ch of Object.values(baseline.chapters)) Object.assign(ch.state.cities[c.runtimeSlot],{x:p.x,y:p.y});
+    }
+    for(let i=0;i<192;i+=2) syncRoadEndpoints(baseline,placements[i].cityId,placements[i+1].cityId);
+    const text=JSON.stringify(baseline);
+    storage.sql.exec('UPDATE game_copies SET data_json=?,copy_digest=? WHERE game_id=?',text,sha(text),gameId);
+  }
   if (devSample) {
     // Copy ONLY the requested authoring source (no accounts, sessions, pins or saves).
     // Re-scope entity IDs from the dev game to this throwaway HTTPS fixture's game.
@@ -172,7 +186,7 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   }
   // A real map write invalidates the existing pass ticket before publication.
   const oldPass = await call(`/api/games/${gameId}/copy/validate`, {}, admin);
-  assert.equal(oldPass.data.state, 'passed');
+  assert.equal(oldPass.data.state, 'passed', JSON.stringify(oldPass.data).slice(0,1000));
   const content = templateT1.template.content;
   const piece = content.map.decorations.find(item => {
     const def = content.componentDefinitions[item.definitionRef];
@@ -210,6 +224,10 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
     assert.equal(expected.roadGraph.edges.length,beforeMap.roadGraph.edges.length);
     assert.deepEqual(regenerated.geometry,regenerated.fromCityId===repaired.fromCityId?repaired.geometry:repaired.geometry.toReversed());
     console.log('Broken corridor rejected, repaired and certified',regenerated.id,regenerated.geometry.length,'cells');
+  } else if (large) { assert.deepEqual(expected.roadGraph,beforeMap.roadGraph); assert.equal(expected.roadGraph.edges.length,917); }
+  else if (single) {
+    assert.equal(expected.roadGraph.routing,'city-dijkstra-1');
+    assert.deepEqual(expected.roadGraph.edges.map(e=>[e.fromCityIndex,e.toCityIndex,e.cost,e.points.map(p=>[p.x,p.y])]),beforeMap.roadGraph.edges.map(e=>[e.source,e.target,e.weight,e.points.map(p=>[p.x,p.y])]));
   } else assert.deepEqual(expected.roadGraph, beforeMap.roadGraph);
 
   // 整包检验：编辑后的当前副本须通过。
@@ -298,7 +316,7 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
     const terrain = await environment.world.terrain.loadTerrain();
     assert.deepEqual(Buffer.from(terrain), Buffer.from(compiled.terrainBytes));
     assert.notEqual(sha(terrain), sha(priorTerrain));
-    const roads = await environment.world.roads.loadRoadGraph(); assert.equal(roads.version, compiled.roadGraph.version); assert.equal(roads.nodes.length, devSample ? 195 : 192); assert.equal(roads.nodes.length, compiled.roadGraph.nodes.length);
+    const roads = await environment.world.roads.loadRoadGraph(); assert.equal(roads.version, compiled.roadGraph.version); assert.equal(roads.nodes.length, large ? 480 : devSample ? 195 : 192); assert.equal(roads.nodes.length, compiled.roadGraph.nodes.length);
     const prepared = await prepareScenario({ mapExtent:true, raw: environment.raw, idx: 0, mode: 'fresh', content: environment.content, world: environment.world });
     assert.equal(prepared.scenario.cities.length, roads.nodes.length);
     if (devSample) {

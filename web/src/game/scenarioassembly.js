@@ -326,6 +326,7 @@ export async function prepareScenario({
       },
       true,
       bounds,
+      true,
     );
     const gridMetadata = structuredClone(metadata);
     gridOwners.set(
@@ -359,7 +360,7 @@ export async function prepareScenario({
     const {minX,minY,width,height} = world.definition, bounds = {minX,minY,width,height};
     assertGridBounds(bounds);
     const movement = createScenarioMovementMemory({version:2,bounds,zeroFilled:true,spans:[]},
-      {identity:expected,memory:{initialGraph:world.definition.revision}},false,bounds);
+      {identity:expected,memory:{initialGraph:world.definition.revision}},false,bounds,true);
     for (const army of scenario.legions) {
       const node = graph.nodes.find(n=>n.x===army.x && n.y===army.y);
       if (!node) throw new RangeError('Fresh grid legion requires a city position');

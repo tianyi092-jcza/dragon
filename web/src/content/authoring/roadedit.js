@@ -63,7 +63,7 @@ function fail(code, message, entities = {}) {
 
 // tiles: (x, y) -> byte. cities: Map cityId -> { x, y }.
 import { ORIGINAL_EXTENT, containsTile } from './mapextent.js';
-export function buildRoad({ fromCityId, toCityId, geometry, travelKind, cities, roads, tiles }, extent = ORIGINAL_EXTENT) {
+export function buildRoad({ fromCityId, toCityId, geometry, travelKind, cities, roads, tiles }, extent = ORIGINAL_EXTENT, checkedBounds = false) {
   if (!fromCityId || !toCityId) fail("bad-endpoints", "road needs both endpoint cities");
   if (fromCityId === toCityId) fail("self-loop", "road endpoints must differ", { city: fromCityId });
   const from = cities.get(fromCityId);
@@ -106,6 +106,11 @@ export function buildRoad({ fromCityId, toCityId, geometry, travelKind, cities, 
   }
   // No shared cells/segments or X-crossings with existing edges
   // (design: 无据点交叉/重叠拒绝; crossings need a city, out of slice).
+  const bounds = geometry.reduce((b, {x,y}) => {
+    b.minX = Math.min(b.minX,x); b.maxX = Math.max(b.maxX,x);
+    b.minY = Math.min(b.minY,y); b.maxY = Math.max(b.maxY,y);
+    return b;
+  }, { minX:head.x,maxX:head.x,minY:head.y,maxY:head.y });
   const cells = new Set(geometry.map((p) => `${p.x},${p.y}`));
   const segs = new Set();
   for (let i = 1; i < geometry.length; i++) {
@@ -114,6 +119,9 @@ export function buildRoad({ fromCityId, toCityId, geometry, travelKind, cities, 
     segs.add(a < b ? `${a}|${b}` : `${b}|${a}`);
   }
   for (const e of roads ?? []) {
+    // Only the batch compiler has already rederived every prior bound from geometry.
+    const b = checkedBounds && e.nativeBinding.bounds;
+    if (b && (b.maxX < bounds.minX || bounds.maxX < b.minX || b.maxY < bounds.minY || bounds.maxY < b.minY)) continue;
     const pts = e.geometry ?? e.points ?? [];
     for (let i = 0; i < pts.length; i++) {
       if (cells.has(`${pts[i].x},${pts[i].y}`))
@@ -163,8 +171,7 @@ export function buildRoad({ fromCityId, toCityId, geometry, travelKind, cities, 
     if (i === geometry.length - 1) return 0x04;
     return e961(tiles(p.x, p.y));
   });
-  const xs = geometry.map((p) => p.x);
-  const ys = geometry.map((p) => p.y);
+
   return {
     fromCityId,
     toCityId,
@@ -173,12 +180,7 @@ export function buildRoad({ fromCityId, toCityId, geometry, travelKind, cities, 
     nativeBinding: {
       weight: special ? geometry.length - 1 : geometry.length,
       flags,
-      bounds: {
-        minX: Math.min(...xs),
-        maxX: Math.max(...xs),
-        minY: Math.min(...ys),
-        maxY: Math.max(...ys),
-      },
+      bounds,
       slots: [
         { node: fromCityId, slot: srcSlot, side: "source" },
         { node: toCityId, slot: tgtSlot, side: "target" },

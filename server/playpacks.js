@@ -212,7 +212,7 @@ export class PublishedPacks {
       schemaVersion, compilerRevision: TRIAL_COMPILER_REVISION, buildFormat,
       compatibilityAssetMode, ruleProfile,
       identity: Object.freeze({ ...identity, trialSnapshotId: `${identity.gameId}@${identity.draftRevision}:${identity.sourceDigest}` }),
-      world: Object.freeze({ id: `${identity.gameId}-world`, revision: identity.sourceDigest, ...(expanded ? { minX: bounds.minX, minY: bounds.minY } : null), width, height, tileSize: 16 }),
+      world: Object.freeze({ id: `${identity.gameId}-world`, revision: identity.sourceDigest, ...(compiled.roadGraph.version === 'world-grid-experiment' ? { minX: bounds.minX, minY: bounds.minY } : null), width, height, tileSize: 16 }),
       chapters: Object.freeze(chapterOrder), visualAssets: visuals, minimap: Object.freeze({ ...minimap }), portraits: Object.freeze(portraitEntries),
       cityPictures: Object.freeze(cityPictureEntries),
       minimapAssets: Object.freeze(entries.filter(entry => entry.assetId.startsWith('minimap'))),

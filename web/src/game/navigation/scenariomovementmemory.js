@@ -18,10 +18,10 @@ export function movementPlaneAddress(rowParagraph, offset) {
   return rowParagraph * 16 + offset;
 }
 
-export function createScenarioMovementMemory(input, roadCheckpoint, restore, extent = ORIGINAL_EXTENT) {
+export function createScenarioMovementMemory(input, roadCheckpoint, restore, extent = ORIGINAL_EXTENT, grid = false) {
   // MAP-EXT E6: north-only experiment plus any non-origin supported extent
   // take the version-2 plane; origin keeps version 1 (save compatible).
-  const expanded = isNorthExtension(extent) || (!isOriginalBounds(extent) && isSupportedMapExtent(extent));
+  const expanded = isNorthExtension(extent) || ((grid || !isOriginalBounds(extent)) && isSupportedMapExtent(extent));
   if (!expanded && (extent.minX !== 0 || extent.minY !== 0 || extent.width !== 384 || extent.height !== 256)) throw new RangeError('Unsupported occupancy extent');
   const SIZE = expanded ? extent.width * extent.height : 384 * 256;
   const version = expanded ? 2 : 1;

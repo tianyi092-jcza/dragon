@@ -77,7 +77,7 @@ export function mapPositionProblems(source, terrain = composeMapLayers(source, {
   });
   // 拖放路磚鏈：已放未連的走廊只標紅（warning），不攔保存；成形的可建路段
   // 参与下方的孤立检查，避免已连通的据点被误标。
-  const autoChains = analyzeRoadChains(source, terrain, { maxEdges: MAX_ROAD_EDGES });
+  const autoChains = analyzeRoadChains(source, terrain, { maxEdges: source.map.format === 'cell-map-1' || extended ? Infinity : MAX_ROAD_EDGES });
   const single = source.map.format === 'cell-map-1';
   if (single) {
     const cells = uncoveredCellRoads(source.map, terrain, [...roads, ...autoChains.derived]);

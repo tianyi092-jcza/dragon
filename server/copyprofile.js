@@ -300,7 +300,7 @@ function addCopyRoad(source, edit, descriptors) {
   if (typeof roadId !== 'string' || !roadId.startsWith(prefix) || !/^[a-f0-9]{64}$/.test(roadId.slice(prefix.length))) fail(422, 'COPY_MAP_DELTA');
   if (typeof fromCityId !== 'string' || typeof toCityId !== 'string' || fromCityId === toCityId) fail(422, 'COPY_MAP_DELTA');
   if (travelKind !== 'land' && travelKind !== 'water') fail(422, 'COPY_MAP_DELTA');
-  if (!Array.isArray(geometry) || geometry.length < 2 || geometry.length > 1024) fail(422, 'COPY_MAP_DELTA');
+  if (!Array.isArray(geometry) || geometry.length < 2 || geometry.length > (source.map.format === 'cell-map-1' || hasStructuredMapExtent(source.map.bounds) ? source.map.bounds.width * source.map.bounds.height : 1024)) fail(422, 'COPY_MAP_DELTA');
   for (const pt of geometry)
     if (!pt || typeof pt !== 'object' || Array.isArray(pt) || Object.keys(pt).sort().join(',') !== 'x,y' ||
         !Number.isSafeInteger(pt.x) || !Number.isSafeInteger(pt.y) || !inCopyBounds(source.map?.bounds, pt.x, pt.y)) fail(422, 'COPY_MAP_DELTA');
@@ -312,7 +312,7 @@ function addCopyRoad(source, edit, descriptors) {
     if (!Object.hasOwn(source.cities ?? {}, id) || !citiesById.has(id)) fail(422, 'COPY_MAP_ROAD_ENDPOINT');
   const centers = new Set((source.map?.placements ?? []).map(p => `${p?.x},${p?.y}`));
   for (const pt of geometry) if (centers.has(`${pt.x},${pt.y}`)) fail(422, 'COPY_MAP_ROAD_THROUGH_CITY');
-  if ((source.map?.roads ?? []).length + 1 > MAX_ROAD_EDGES) fail(422, 'COPY_MAP_ROAD_SPACE');
+  if (source.map.format !== 'cell-map-1' && !hasStructuredMapExtent(source.map.bounds) && source.map.roads.length + 1 > MAX_ROAD_EDGES) fail(422, 'COPY_MAP_ROAD_SPACE');
   // Chapter coverage first: every chapter must already hold both endpoint
   // rows (admit pushes dense rows), otherwise compile indexing breaks.
   const slotOf = id => source.cities[id].runtimeSlot;
@@ -360,7 +360,7 @@ export function syncRoadEndpoints(next, fromCityId, toCityId) {  const want = re
  */
 export function reconcileAutoRoads(game) {
   const layered = composeMapLayers({ schemaVersion: 1, map: { ...game.map, bounds: { ...copyBounds(game), tileSize: 16 } }, componentDefinitions: game.componentDefinitions ?? {} }, { draft: true });
-  const { derived } = analyzeRoadChains(game, layered.terrain, { maxEdges: MAX_ROAD_EDGES });
+  const { derived } = analyzeRoadChains(game, layered.terrain, { maxEdges: hasStructuredMapExtent(game.map.bounds) ? Infinity : MAX_ROAD_EDGES });
   const want = new Map(derived.map(road => [road.id, road]));
   const kept = [];
   let changed = false;
@@ -387,7 +387,7 @@ export function reconcileAutoRoads(game) {
 // Cell brushes stage material only. Certify the final plane, not an intermediate gesture.
 export function reconcileCellRoads(game) {
   const { terrain } = composeMapLayers(game, { draft: true });
-  const { derived, problems } = analyzeRoadChains(game, terrain, { maxEdges: MAX_ROAD_EDGES });
+  const { derived, problems } = analyzeRoadChains(game, terrain);
   const map = { ...game.map, roads: [...game.map.roads, ...derived] };
   try { assertMapConnected({ map }); }
   catch (error) {

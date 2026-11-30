@@ -28,18 +28,19 @@ export function selectStructuredRoad(graph, {
   if (result.status === 'unreachable') return result;
   // Retain the old cost-domain branch until the wider fee policy is approved.
   // Caller must handle this distinct result; merely querying never executes it.
-  if (result.costWord >= 0x8000 && command >= 0x0a)
-    return { status: 'fate-required', owner, costWord: result.costWord };
+  const score = graph.routing === 'city-dijkstra-1' ? {cost: result.cost} : {costWord: result.costWord};
+  if ((result.foreign ?? (result.costWord >= 0x8000)) && command >= 0x0a)
+    return { status: 'fate-required', owner, ...score };
   if (onRoad) {
     return {
-      status: 'selected', costWord: result.costWord,
+      status: 'selected', ...score,
       position: { ...position, direction: result.cityIndex === currentEdge.toCityIndex ? 1 : -1 },
       hasEnteredRoad: true,
     };
   }
   const edge = graph.edges[result.roadIndex];
   return {
-    status: 'selected', costWord: result.costWord,
+    status: 'selected', ...score,
     position: { kind: 'road', roadIndex: result.roadIndex,
       pointIndex: result.direction === 1 ? 0 : edge.points.length - 1,
       direction: result.direction },

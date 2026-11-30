@@ -3,7 +3,7 @@
 // 容量：现行规则 profile 只接受 384x256；据点为 live 1..512（D2 用户批准），
 // 192 固定槽域只描述原版/Custom 导入基线，不再是校验锁。
 
-import { isNorthExtension, isSupportedMapExtent } from './mapextent.js';
+import { isNorthExtension, isOriginalBounds, isSupportedMapExtent } from './mapextent.js';
 import { uncoveredCellRoads } from './cellplane.js';
 import { composeMapLayers } from "./maplayers.js";
 
@@ -85,7 +85,8 @@ export function validateMapSource(src, options = {}) {
   }
   const roads = src.map?.roads;
   if (!Array.isArray(roads)) throw new TypeError("map.roads must be an array");
-  if (roads.length > MAX_ROAD_EDGES) throw new RangeError(`map.roads exceeds native encoding space (${MAX_ROAD_EDGES})`);
+  const nativeRoads = src.map.format !== 'cell-map-1' && isOriginalBounds(bounds);
+  if (nativeRoads && roads.length > MAX_ROAD_EDGES) throw new RangeError(`map.roads exceeds native encoding space (${MAX_ROAD_EDGES})`);
   let totalPoints = 0;
   const cityIds = new Set(placements.map((p) => p.cityId));
   const cityById = new Map(placements.map((p) => [p.cityId, p]));
@@ -111,7 +112,7 @@ export function validateMapSource(src, options = {}) {
     if (road.travelKind !== "land" && road.travelKind !== "water") throw new RangeError(`roads[${index}].travelKind must be land|water`);
     if (!Array.isArray(road.geometry) || road.geometry.length === 0) throw new TypeError(`roads[${index}].geometry must be non-empty`);
     totalPoints += road.geometry.length;
-    if (totalPoints > MAX_ROAD_POINTS) throw new RangeError(`map road points exceed native encoding space (${MAX_ROAD_POINTS})`);
+    if (nativeRoads && totalPoints > MAX_ROAD_POINTS) throw new RangeError(`map road points exceed native encoding space (${MAX_ROAD_POINTS})`);
     for (const [gi, pt] of road.geometry.entries()) {
       if (!isInt(pt.x, bounds.minX, bounds.minX + W - 1) || !isInt(pt.y, bounds.minY, bounds.minY + H - 1))
         throw new RangeError(`roads[${index}].geometry[${gi}] out of bounds`);

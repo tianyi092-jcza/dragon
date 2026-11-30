@@ -124,7 +124,7 @@ export function createWorldGridRoads(definition,{fetcher = globalThis.fetch,asse
           }
         }
         for(const [i,e] of data.edges.entries()) {
-          check(typeof e.roadId==='string' && e.roadId && !roads.has(e.roadId) && e.fromCityIndex!==e.toCityIndex && Number.isInteger(e.cost) && e.cost>=0 && e.cost<=255 && Array.isArray(e.points) && e.points.length>=2);
+          check(typeof e.roadId==='string' && e.roadId && !roads.has(e.roadId) && e.fromCityIndex!==e.toCityIndex && Number.isInteger(e.cost) && e.cost>=0 && e.cost<=definition.width*definition.height && Array.isArray(e.points) && e.points.length>=2);
           for(const [end,index] of [['from',e.fromCityIndex],['to',e.toCityIndex]]) check(Number.isInteger(index) && data.nodes[index]?.ports.filter(p=>p?.roadIndex===i && p.end===end).length===1);
           for(const [j,p] of e.points.entries()) check(containsTile(definition,p.x,p.y) && Number.isInteger(p.flags) && p.flags>=0 && p.flags<=255 && (!j || Math.max(Math.abs(p.x-e.points[j-1].x),Math.abs(p.y-e.points[j-1].y))===1));
           roads.add(e.roadId);

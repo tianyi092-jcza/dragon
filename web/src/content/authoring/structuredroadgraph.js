@@ -19,8 +19,8 @@ export function projectStructuredRoadGraph(roads, citySource, extent = ORIGINAL_
     if (ends.some(id => typeof id !== 'string' || !Object.hasOwn(indexByCityId, id)) || ends[0] === ends[1])
       throw new RangeError(`invalid road endpoints: ${road.id}`);
     const binding = road.nativeBinding;
-    if (!Number.isInteger(binding?.weight) || binding.weight < 0 || binding.weight > 255)
-      throw new RangeError(`explicit byte road cost required: ${road.id}`);
+    if (!Number.isInteger(binding?.weight) || binding.weight < 0 || binding.weight > (extent === ORIGINAL_EXTENT ? 255 : extent.width * extent.height))
+      throw new RangeError(`road cost outside map domain: ${road.id}`);
     if (!Array.isArray(road.geometry) || !road.geometry.length ||
         !Array.isArray(binding.flags) || binding.flags.length !== road.geometry.length)
       throw new RangeError(`complete road points and flags required: ${road.id}`);
@@ -53,6 +53,6 @@ export function projectStructuredRoadGraph(roads, citySource, extent = ORIGINAL_
     return { roadId: road.id, fromCityIndex: indexByCityId[ends[0]],
       toCityIndex: indexByCityId[ends[1]], cost: binding.weight, points, bounds };
   });
-  if (extent !== ORIGINAL_EXTENT) return { version: 'world-grid-experiment', bounds: { ...extent }, nodes, edges };
+  if (extent !== ORIGINAL_EXTENT) return { version: 'world-grid-experiment', routing: 'city-dijkstra-1', bounds: { ...extent }, nodes, edges };
   return { version: 3, width: 384, height: 256, nodes, edges };
 }

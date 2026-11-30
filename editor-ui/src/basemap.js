@@ -185,6 +185,7 @@ export function createMapController({ api, work, publish, preview = previewMapEd
               }
               if (/unbound city|城市未綁定/i.test(reason) || (unbound && /^placements\[\d+\]\.cityId invalid$/.test(reason))) return {message:`據點中心${unbound?`（${unbound.x}, ${unbound.y}）`:''}尚未綁定。請右鍵中心選擇據點並按「綁定」，或清除不需要的中心。`};
               if (/UNKNOWN_UNDERLAY/.test(reason)) return {message:`格子（${coords ?? '位置未提供'}）缺少底圖，請補上底圖後再保存。`};
+              if (/exceeds? native encoding space/i.test(reason)) return {message:`舊格式道路容量不足：${reason}。請先轉換為單格地圖。`};
               if (/road|headless|路網/i.test(reason) && !/[\u3400-\u9fff]/u.test(reason)) return {message:`道路${coords?`（${coords}）`:''}未能接通兩個據點。請檢查兩端城門、方向及中間是否缺格。`};
               if (/out of bounds/i.test(reason)) return {message:`格子${coords?`（${coords}）`:''}超出地圖，請移回邊界內。`};
               if (/city|placement/i.test(reason) && !/[\u3400-\u9fff]/u.test(reason)) return {message:`據點資料與地圖不一致。請檢查${coords?`（${coords}）的`:''}中心格與綁定是否正確。`};

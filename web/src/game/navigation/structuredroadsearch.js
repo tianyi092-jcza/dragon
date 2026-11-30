@@ -2,6 +2,7 @@
 // KI 491B..4A7A: ordered batches, interleaved carries and per-port visitation.
 // This stage retains the proven WORD cost encoding (including wrapping/8000),
 // NOT an approved wider cost policy. No v3 runtime/load/save admission yet.
+import { shortestGridRoad } from './gridshortestpath.js';
 export function searchStructuredRoadGraph(graph, {
   startCityIndex, stopCityIndices, owner, readCityOwner,
 }) {
@@ -18,6 +19,7 @@ export function searchStructuredRoadGraph(graph, {
     return { status: 'already-there', cityIndex: startCityIndex };
   if (typeof readCityOwner !== 'function') throw new TypeError('city owner reader required');
 
+  if (graph.routing === 'city-dijkstra-1') return shortestGridRoad(graph, startCityIndex, stopCityIndices, owner, readCityOwner);
   // Graph structure is validated by its owning projection/loading boundary.
   // Every structured node is a CITY; old DS-address ranges are not node kinds.
   const visited = new Uint8Array(graph.nodes.length * 4);

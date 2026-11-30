@@ -116,7 +116,7 @@ export function restoreSnapshotState(saved, assembly = readSavedAssembly(saved))
 
 // Optional known native inputs remain optional; present bytes must survive
 // JSON exactly. In particular array holes/NaN cannot turn into FF or zero.
-function assertNativeCitySnapshotState(state) {
+function assertNativeCitySnapshotState(state, grid = false) {
   assertNativeFateSnapshotState(state);
   if (hasNativeLegionSlots(state)) assertNativeFormationSnapshotState(state);
   const checkByte = (value, field, nullable = false) => {
@@ -150,8 +150,11 @@ function assertNativeCitySnapshotState(state) {
       const neighbours = city.strategicNeighbours;
       if (!Array.isArray(neighbours) || neighbours.length !== 4)
         throw new TypeError("Invalid native strategicNeighbours");
-      for (let i = 0; i < 4; i++)
-        checkByte(neighbours[i], `strategicNeighbours[${i}]`);
+      for (let i = 0; i < 4; i++) {
+        const index = neighbours[i];
+        if (grid && Number.isInteger(index) && index > 255 && index < state.cities.length && city.neighbourCityIds?.[i] === state.cities[index].cityId && typeof state.cities[index].cityId === 'string') continue;
+        checkByte(index, `strategicNeighbours[${i}]`);
+      }
     }
     if (Object.hasOwn(city, "governor"))
       checkByte(city.governor, "governor", true);
@@ -238,7 +241,7 @@ export function admitSavedScenario(saved, app) {
     // against the live definition now (fail fast) and again at restore.
     if (assembly.movementMemory == null)
       throw new TypeError("Grid App restore requires saved movement memory");
-    assertNativeCitySnapshotState(raw);
+    assertNativeCitySnapshotState(raw, true);
   } else if (
     assembly.metadata?.roadVersion === 2 ||
     assembly.metadata?.roadVersion === 3

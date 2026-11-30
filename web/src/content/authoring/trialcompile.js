@@ -39,11 +39,9 @@ export function compileSourceIndex(game, cities, sha256hex) {
 
 export function compileGameSource(game, sha256hex, { northExperiment = false, mapExtent = false } = {}) {
   validateGameSource(game, { northExperiment, mapExtent });
-  // MAP-EXT E5: the extent branch only engages for genuinely extended bounds.
-  // Origin-domain maps always take the legacy path so shared compiler outputs
-  // stay byte-identical regardless of the admission flag.
+  // Single-cell maps always publish a world-coordinate graph, including at origin.
   const extended = (northExperiment || mapExtent) && !isOriginalBounds(game.map.bounds);
-  const extent = extended ? game.map.bounds : undefined;
+  const extent = extended || game.map.format === 'cell-map-1' ? game.map.bounds : undefined;
   const compiled = compileMapSource({ schemaVersion: 1, map: game.map,
     componentDefinitions: game.componentDefinitions ?? {} }, { northExperiment, mapExtent });
   const placements = new Map(game.map.placements.map((p) => [p.cityId, p]));
@@ -77,7 +75,7 @@ export function compileGameSource(game, sha256hex, { northExperiment = false, ma
   const checked = [];
   const tiles = (x, y) => compiled.terrainBytes[(y - (extent?.minY ?? 0)) * compiled.width + x - (extent?.minX ?? 0)];
   for (const road of game.map.roads) {
-    const derived = buildRoad({ ...road, cities: citiesById, roads: checked, tiles }, extent);
+    const derived = buildRoad({ ...road, cities: citiesById, roads: checked, tiles }, extent, true);
     const binding = road.nativeBinding;
     // edgeId is import provenance; addresses are reassigned by the encoder.
     const ruleBinding = { weight: binding?.weight, flags: binding?.flags,
