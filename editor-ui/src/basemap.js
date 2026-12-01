@@ -10,8 +10,10 @@ import { MAP_EDIT_MAX_COMMANDS, MAP_EDIT_MAX_BYTES } from '../../web/src/editor/
 // save gates. Recompute after a gesture, never on individual pointer moves.
 const needsOverlay = edit => changesMapPositions(edit) || /^(city-|road-|decoration-)/.test(edit.op);
 export { createMapController as createBaseMapController };
-export function createMapController({ api, work, publish, preview = previewMapEdits, paint, confirm, gameId = null }) {
+export function createMapController({ api, work, publish, preview = previewMapEdits, paint, confirm, gameId = null, chapterId = null }) {
   const path = gameId ? '/api/games/' + encodeURIComponent(gameId) + '/copy' : '/api/admin/base-map';
+  const chapterPath=path+'/chapter-world';
+  let publicScope=false;
   let identity = null, actorId = null, actorVersion = null, generation = 0;
   let pendingForm = false, readRevision = 0, saveReport = null;
   let snapshot = null, candidate = null, edits = [], undoSizes = [], loaded = false, uncertain = false, message = '', serverProblems = [];
@@ -25,7 +27,7 @@ export function createMapController({ api, work, publish, preview = previewMapEd
     catch { return null; }
   };
   const render = () => publish({ loaded, exists: Boolean(snapshot), version: snapshot?.version ?? 0,
-    dirty: edits.length > 0, canUndo: undoSizes.length > 0, editCount: edits.length, locked: !permitted() || uncertain || !snapshot,
+    dirty: edits.length > 0, pendingForm, canUndo: undoSizes.length > 0, editCount: edits.length, locked: !permitted() || uncertain || !snapshot,
     uncertain, message, serverProblems, saveReport, readRevision, gameId, gameScoped: Boolean(gameId),
     extentSides: extentSides(),
     seaGroundPending: edits.some(edit => edit.op === 'sea-ground-enable'),
@@ -48,7 +50,16 @@ export function createMapController({ api, work, publish, preview = previewMapEd
   }
   async function read(mark, options, timings) {
     const started = performance.now();
-    const value = await api(path, undefined, options);
+    let value = await api(chapterId ? chapterPath+'?chapterId='+encodeURIComponent(chapterId) : path, undefined, options);
+    if(!current(mark))return;
+    if(chapterId) {
+      if(value.chapterId!==chapterId || value.gameId!==gameId)throw new Error('章節地圖身份不符');
+      value={...value,data:{...value,cities:Object.fromEntries(value.cities.map(c=>[c.cityId,c]))}};
+    } else if(gameId && value.data?.worldFormat==='chapter-world-1') {
+      const digest=value.copyDigest;value=await api(path+'?workspace=public',undefined,options);
+      if(value.scope!=='public' || digest!==value.copyDigest)throw new Error('公共地圖已變更，請重讀。');
+    }
+    publicScope=value.scope==='public';
     const received = performance.now();
     if (timings) timings.reloadRequestMs = Math.round(received - started);
     if (!current(mark)) return;
@@ -148,7 +159,7 @@ export function createMapController({ api, work, publish, preview = previewMapEd
         submitted = true;
         sent = performance.now();
         if (timings) timings.localMs = Math.round(sent - started);
-        const result = await api(gameId ? path : path + '/save', gameId ? { module: 'map', patch: { edits: pending } } : { edits: pending }, local);
+        const result = await api(chapterId ? chapterPath : gameId ? path : path + '/save', chapterId ? {copyDigest:snapshot.digest,command:{op:'map-edit',chapterId,edits:pending}} : gameId ? { module: 'map', patch: { edits: pending },...(publicScope?{publicDigest:snapshot.digest}:{}) } : { edits: pending }, local);
         if (timings) Object.assign(timings, { postMs: Math.round(performance.now() - sent), server: result?.metrics });
         if (!current(mark)) return;
         committed = true;
@@ -210,7 +221,7 @@ export function createMapController({ api, work, publish, preview = previewMapEd
   return Object.freeze({ actions: Object.freeze({ reload, initialize, stage, undo, save, convert, dismissSaveReport() {
     if (!saveReport || saveReport.state === 'running') return;
     saveReport = null; serverProblems = []; message = ''; render();
-  }, formDirty: value => { pendingForm = Boolean(value); }, enter: () => loaded ? undefined : reload() }), setIdentity, render,
+  }, formDirty: value => { if(pendingForm!==Boolean(value)){pendingForm=Boolean(value);render();} }, enter: () => loaded ? undefined : reload() }), setIdentity, render,
     dirty: () => edits.length > 0 || uncertain || pendingForm,
     canLeave: (forUnload = false) => !(edits.length || uncertain || pendingForm) || !forUnload && confirm('地圖有未保存修改或未確認結果，仍要離開？'),
     dispose() { generation++; snapshot = null; candidate = null; edits = []; undoSizes = []; paint(null); },

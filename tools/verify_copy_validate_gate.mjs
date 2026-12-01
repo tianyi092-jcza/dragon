@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { GameCopyStore } from '../server/gamecopy.js';
+import { initializeCopyChapters } from '../server/copychapters.js';
+import { initializeCopyGenerals } from '../server/copygenerals.js';
 import { FixedCopyProfile } from '../server/copyprofile.js';
 import { createPinnedCopyLoader } from './editor_trusted_copy.mjs';
 
@@ -97,14 +99,14 @@ const checkHuman = s => {
 
 test('检验–上架状态机往返', async () => {
   const { store, tables } = makeStore(gameId);
-  store.ensureFromGame('tok', gameId, game);
+  store.ensureFromGame('tok', gameId, initializeCopyChapters(initializeCopyGenerals(game)));
   // 未验禁用。
   const s0 = store.submission('tok', gameId);
   assert.equal(s0.publishEnabled, false);
   checkHuman(s0);
   // 通过解禁一次。
   const v1 = store.validateWhole('tok', gameId);
-  assert.equal(v1.state, 'passed');
+  assert.equal(v1.state, 'passed', JSON.stringify(v1.problems));
   const s1 = store.submission('tok', gameId);
   assert.equal(s1.publishEnabled, true);
   assert.equal(s1.blockedReason, null);

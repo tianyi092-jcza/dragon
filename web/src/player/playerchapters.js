@@ -10,8 +10,13 @@ function capture(value) {
       !Array.isArray(value.chapters) || !value.chapters.length ||
       !value.chapters.every(id => isChapterId(id, value.gameId)) || new Set(value.chapters).size !== value.chapters.length ||
       (value.manifestDigest !== undefined && !isDigest(value.manifestDigest))) throw new TypeError('current release selection required');
-  return Object.freeze({ ...Object.fromEntries(fields.map(key => [key, value[key]])),
+  const digests = value.chapterDigests;
+  if (digests !== undefined && (value.manifestDigest !== undefined || !Array.isArray(digests) || digests.length !== value.chapters.length || !value.chapters.every((_, i) => isDigest(digests[i])))) throw new TypeError('complete chapter digests required');
+  return Object.freeze({ ...(digests === undefined ? {} : {chapterDigests:Object.freeze([...digests])}), ...Object.fromEntries(fields.map(key => [key, value[key]])),
     chapters: Object.freeze([...value.chapters]), ...(value.manifestDigest === undefined ? {} : { manifestDigest: value.manifestDigest }) });
+}
+export function chapterManifestDigest(selection, chapterId) {
+  return selection.chapterDigests?.[selection.chapters.indexOf(chapterId)] ?? selection.manifestDigest;
 }
 function same(expected, actual) {
   const observed = capture(actual);
@@ -34,6 +39,8 @@ export async function admitPlayerChapter({ reader, selection, chapterId, assertC
     if (typeof session?.read !== 'function' || typeof session.close !== 'function' || typeof session.state !== 'function' ||
         session.state() !== 'active' || session.identity?.chapterId !== chapterId || !isDigest(session.identity?.manifestDigest)) fail('PLAYER_CHAPTER_PREVIEW_INVALID');
     same(expected, session.identity);
+    if (expected.chapterDigests && (session.identity.manifestScope !== 'chapter' || session.identity.manifestDigest !== chapterManifestDigest(expected, chapterId)) ||
+        expected.manifestDigest !== undefined && session.identity.manifestScope === 'chapter') fail('PLAYER_SELECTION_CHANGED');
     assertCurrent();
     return session;
   } catch (error) { session?.close?.(); throw error; }
@@ -77,10 +84,13 @@ export async function loadPlayerChapters({ reader, selection, assertCurrent = ()
     }
   }
   let pinned = expected;
+  const chapterDigests = [];
   for (const chapterId of expected.chapters) {
     const session = await admitPlayerChapter({ reader, selection: pinned, chapterId, assertCurrent });
     try {
-      if (pinned.manifestDigest === undefined) pinned = capture({ ...expected, manifestDigest: session.identity.manifestDigest });
+      if (session.identity.manifestScope === 'chapter') chapterDigests.push(session.identity.manifestDigest);
+      else if (chapterDigests.length) fail('PLAYER_SELECTION_CHANGED');
+      else if (pinned.manifestDigest === undefined) pinned = capture({ ...expected, manifestDigest: session.identity.manifestDigest });
       const reply = await session.read('chapter:' + chapterId);
       assertCurrent();
       if (session.state() !== 'active' || reply?.contentType !== 'application/json' ||
@@ -108,5 +118,5 @@ export async function loadPlayerChapters({ reader, selection, assertCurrent = ()
   // Public status has no manifestDigest. It checks the release again, while the
   // captured admission digest binds all preview rows and the final admission.
   same({ ...expected, manifestDigest: undefined }, current);
-  return Object.freeze({ selection: pinned, chapters: Object.freeze(rows) });
+  return Object.freeze({ selection: chapterDigests.length ? capture({...expected, chapterDigests}) : pinned, chapters: Object.freeze(rows) });
 }

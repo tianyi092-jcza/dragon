@@ -10,7 +10,7 @@ import { assertDeletionDefinitions } from '../server/deletiondefinitions.js';
 const modules = ['editorapp', 'metadata', 'stageapi', 'commandtargets', 'sourcecatalog', 'admincopy',
   'drafts', 'jobs', 'datacompiler', 'imagejobs', 'fallbackjobs', 'privatewrites',
   'deletionjobfreeze', 'deletiondraftfreeze', 'releases', 'topology', 'portraits',
-  'published', 'playpacks', 'gamecopy', 'systembasemapstore', 'announcements', 'validations', 'distribution', 'distributionledger'];
+  'published', 'playpacks', 'gamecopy', 'citypicturestore', 'systembasemapstore', 'announcements', 'validations', 'distribution', 'distributionledger'];
 const storage = openStorage(':memory:');
 const tables = new Set(), indexes = [];
 try {
@@ -36,11 +36,11 @@ try {
     }
   }
   for (const sql of indexes) storage.sql.exec(sql);
-  assert.equal(modules.length, 25); assert.equal(tables.size, 57);
+  assert.equal(modules.length, 26); assert.equal(tables.size, 59);
   const result = assertDeletionDefinitions(storage.sql);
-  assert.equal(result.tablesVerified, 57); assert.equal(result.indexesVerified, 54);
+  assert.equal(result.tablesVerified, 59); assert.equal(result.indexesVerified, 55);
   assert.equal(result.foreignKeyDeclarationsVerified, 4);
   const columns = [...tables].reduce((sum, name) => sum + storage.sql.exec(`PRAGMA table_xinfo(${name})`).toArray().length, 0);
-  assert.equal(columns, 373);
-  process.stdout.write('schema sources: 25 owners / 57 tables / 54 indexes / 373 columns / 4 FK; exact frozen gates including system base map\n');
+  assert.equal(columns, 383);
+  process.stdout.write('schema sources: 26 owners / 59 tables / 55 indexes / 383 columns / 4 FK; exact frozen gates including system base map\n');
 } finally { storage.close(); }

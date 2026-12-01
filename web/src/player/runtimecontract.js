@@ -14,6 +14,13 @@ export const isOrdinal = value => typeof value === 'string' && /^1\.(0|[1-9][0-9
 // Legacy frozen packs use integer draft revisions; copy approvals use their
 // public 1.n ordinal. Exact manifest/session identity checks still apply.
 export const isRevision = value => typeof value === 'string' && /^(?:[1-9][0-9]{0,30}|1\.(?:0|[1-9][0-9]{0,30}))$/.test(value);
+// Custom city art travels inside the release; numeric portrait IDs stay in kao/.
+export function isCityPictureId(id) {
+  if (typeof id !== 'string') return false;
+  const view = Number(id.slice('city-picture-'.length));
+  return Number.isInteger(view) && view >= 15 && view <= 255 && id === `city-picture-${view}`;
+}
+export const isCityPictureEntry = entry => isCityPictureId(entry?.assetId) && Number.isInteger(entry.view) && entry.assetId === `city-picture-${entry.view}` && entry.role === 'game-city-picture' && entry.mime === 'image/png';
 export const ASSET_TYPES = Object.freeze({ terrain: 'application/octet-stream', roadGraph: 'application/json', roadCost: 'application/octet-stream', roadOffset: 'application/json', minimapBase: 'image/png', minimapLarge: 'image/png' });
 // 有界併發：發布遊戲一章可達 173 個資源、章節列表要逐章換票，全部逐個 await 在長鏈路上
 // 要幾分鐘（服務端本身 3 ms/個）。結果按輸入索引回填，呼叫端仍保有順序語意。
@@ -59,9 +66,7 @@ export function validateRuntimeReference(identity, ref) {
   const base = runtimeBase(identity);
   requireValue(validReference(ref, MAX_METADATA_BYTES) && ref.key === `${base}runtime-${ref.sha256}.json`);
 }
-export function validateIndex(index) {
-  const base = runtimeBase(index);
-  requireValue(index.version === 1 && Array.isArray(index.chapters) && index.chapters.length > 0 && index.chapters.every(chapter => isChapterId(chapter, index.gameId)) && new Set(index.chapters).size === index.chapters.length);
+export function validateChapterCatalog(index) {
   // 章節清單（名稱／日期／勢力）是可選元資料：發佈時寫進索引，玩家端章節窗與勢力窗都零額外請求。
   // 舊版本（或精簡檔）沒有這個欄位，客戶端退回逐章取資料。
   if (index.chapterIndex !== undefined) {
@@ -82,6 +87,12 @@ export function validateIndex(index) {
       }
     }
   }
+}
+export function validateIndex(index, scopedChapter = null) {
+  const base = runtimeBase(index);
+  if (scopedChapter !== null) requireValue(index.chapters?.length === 1 && index.chapters[0] === scopedChapter && isChapterId(scopedChapter, index.gameId));
+  requireValue(index.version === 1 && Array.isArray(index.chapters) && index.chapters.length > 0 && index.chapters.every(chapter => isChapterId(chapter, index.gameId)) && new Set(index.chapters).size === index.chapters.length);
+  validateChapterCatalog(index);
   requireValue(index.resources && typeof index.resources === 'object' && !Array.isArray(index.resources));
   const entries = Object.entries(index.resources);
   requireValue(entries.length <= 2048 && Object.hasOwn(index.resources, 'manifest'));
@@ -89,7 +100,7 @@ export function validateIndex(index) {
   for (const [role, ref] of entries) {
     requireValue(validReference(ref));
     if (role === 'manifest') {
-      requireValue(ref.key === `${base}manifest.json` && ref.contentType === 'application/json' && ref.byteLength <= MAX_METADATA_BYTES);
+      requireValue(ref.key === (scopedChapter === null ? `${base}manifest.json` : `${base}manifests/${scopedChapter}.json`) && ref.contentType === 'application/json' && ref.byteLength <= MAX_METADATA_BYTES);
     } else if (role.startsWith('chapter:')) {
       const chapter = role.slice(8);
       // R2 keys are opaque strings: '#' is literal here. Only the S3 HTTP
@@ -97,8 +108,8 @@ export function validateIndex(index) {
       requireValue(index.chapters.includes(chapter) && ref.key === `${base}chapters/${chapter}.json` && ref.contentType === 'application/json');
     } else if (role.startsWith('asset:')) {
       const id = role.slice(6);
-      if (Object.hasOwn(ASSET_TYPES, id)) {
-        requireValue(ref.key === `${base}${ref.sha256}` && ref.contentType === ASSET_TYPES[id]);
+      if (Object.hasOwn(ASSET_TYPES, id) || isCityPictureId(id)) {
+        requireValue(ref.key === `${base}${ref.sha256}` && ref.contentType === (ASSET_TYPES[id] ?? 'image/png'));
       } else {
         // Shared library IDs include both DOS byte names and p-prefixed template
         // names. This is path syntax, not membership: the frozen index supplies

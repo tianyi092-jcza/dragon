@@ -13,6 +13,17 @@ async function fixture(era){
  return f;
 }
 const invalid=e=>['PLAYER_SELECTION_CHANGED','PLAYER_CHAPTER_PREVIEW_INVALID'].includes(e?.code)||e instanceof TypeError;
+{
+ const f=await fixture();
+ f.admitHook=(session,i)=>Object.assign(session.identity,{manifestScope:'chapter',manifestDigest:i?'e'.repeat(64):D});
+ const {selection:pinned}=await loadPlayerChapters({reader:f.reader,selection});
+ assert.equal(pinned.manifestDigest,undefined);assert.deepEqual(pinned.chapterDigests,[D,'e'.repeat(64)]);assert.ok(Object.isFrozen(pinned.chapterDigests));
+ for(const patch of [{manifestScope:'chapter',manifestDigest:D},{manifestDigest:'e'.repeat(64)}]){
+   f.admitHook=s=>Object.assign(s.identity,patch);
+   await assert.rejects(()=>admitPlayerChapter({reader:f.reader,selection:pinned,chapterId:selection.chapters[1]}),invalid);
+   assert.equal(f.sessions.at(-1).state(),'closed');checks++;
+ }
+}
 for(const patch of [{gameId:'bad'},{chapters:[]},{chapters:[selection.chapters[0],selection.chapters[0]]},{chapters:['other#chapter']},{name:3},{manifestDigest:'bad'}]){const f=await fixture();await assert.rejects(()=>loadPlayerChapters({reader:f.reader,selection:{...selection,...patch}}));assert.deepEqual(f.calls,[]);checks++;}
 for(const args of [{reader:{}},{reader:{admit(){}}},{assertCurrent:1}]){const f=await fixture();await assert.rejects(()=>loadPlayerChapters({reader:f.reader,selection,...args}));assert.deepEqual(f.calls,[]);checks++;}
 {

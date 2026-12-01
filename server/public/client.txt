@@ -159,7 +159,11 @@ async function openGameView(id, target) {
   if (selected && current === actor && sessionEpoch === epoch) show(target);
 }
 const draftUI = installDraftEditor({ api, authority: () => current, work: run, isBusy: () => busy, gameContext: contextFor('draft'), publish: model => shell.draft(model), onContextChanged: () => { stageUI?.render(); libraryUI?.render(); stageAssetUI?.render(); } });
-Object.assign(draftActions, draftUI.actions);
+Object.assign(draftActions, draftUI.actions,{openChapterMap(gameId,chapterId,publish){
+  const session=createBaseMapWorkbench({api,work:run,publish,confirm:text=>confirm(text),gameId,chapterId});
+  session.setIdentity(current);
+  return {actions:session.actions,dispose:session.dispose};
+}});
 const copyUI = createCopyController({api, authority: () => current, work: run, isBusy: () => busy, publish: model => shell.copy(model), gotoGame: id => openGameView(id, 'publish-editor')});
 Object.assign(copyActions, copyUI.actions);
 // B6 管理員「複製遊戲」：地圖＋章節＋武將全套複製，入口在「複製遊戲」。

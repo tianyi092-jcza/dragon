@@ -164,6 +164,11 @@ test(copyFixture ? 'CHAPTER-WB authenticated chapters and independent full-copy 
     assert.equal(incompleteNative.status, 200);
     assert.equal(incompleteNative.data.state, 'failed');
     assert.equal(incompleteNative.data.ticket, null);
+    for (const [chapterId, count] of [[firstId, 1], [secondId, 0]]) {
+      const problem = incompleteNative.data.problems.find(row => row.chapterId === chapterId && row.code === 'CHAPTER_MIN_FACTIONS');
+      assert.equal(problem?.name, two.data.chapters[chapterId].name);
+      assert.ok(problem.detail.includes(`${count} 家`));
+    }
     assert.ok(!incompleteNative.data.problems.some(problem => problem.chapterId === firstId && problem.code === 'CHAPTER_NATIVE_INITIALIZATION'), 'the initialized first chapter no longer fails on missing diplomacy/events');
     assert.equal(two.data.chapters[firstId].state.nativeDiplomacyRaw.length, 1152);
     assert.equal(two.data.chapters[firstId].state.nativeStrategicEventRaw.length, 2048);
@@ -240,6 +245,9 @@ test(copyFixture ? 'CHAPTER-WB authenticated chapters and independent full-copy 
     assert.equal(retiredChapter.cities[0].faction, null);
     assert.deepEqual(retiredCopy.data.chapters[secondId], two.data.chapters[secondId]);
     assert.deepEqual(retiredCopy.data.generals, two.data.generals); assert.deepEqual(retiredCopy.data.cities, two.data.cities);
+    const retiredValidation = await call(path + '/validate', {}, admin);
+    assert.equal(retiredValidation.data.ticket, null);
+    assert.deepEqual(retiredValidation.data.problems.filter(row => row.code === 'CHAPTER_MIN_FACTIONS').map(row => row.chapterId), [firstId]);
     const staleTarget = await call(path, { module: 'chapters', patch: { edits: [rename(secondId, '乙', '不能保存'),
       { op: 'general-arrival', chapterId: firstId, generalIdx: 0, values: { appearMonths: 0, joinFaction: 0 } }] } }, admin);
     assert.equal(staleTarget.status, 422); assert.deepEqual(await read(), retiredCopy, 'retired target rejection rolls back the earlier chapter edit');

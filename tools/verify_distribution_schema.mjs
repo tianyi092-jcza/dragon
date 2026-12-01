@@ -52,10 +52,10 @@ try {
   const response = await mf.dispatchFetch('https://schema.test/');
   assert.equal(response.status, 200, await response.clone().text());
   const facts = await response.json();
-  assert.equal(facts.tablesVerified, 57);
-  assert.equal(facts.indexesVerified, 54);
+  assert.equal(facts.tablesVerified, 59);
+  assert.equal(facts.indexesVerified, 55);
   assert.equal(facts.foreignKeyDeclarationsVerified, 4);
-  assert.equal(facts.columns, 373);
+  assert.equal(facts.columns, 383);
   assert.equal(facts.pending, 0);
   assert.match(facts.schemaDigest, /^[a-f0-9]{64}$/);
   assert.equal(outbound, 0);
@@ -63,7 +63,7 @@ try {
     assert.equal(facts.rowChecks.groups, 19);
     process.stdout.write(`${JSON.stringify(facts.rowChecks, null, 2)}\n`);
   }
-  process.stdout.write('distribution schema: actual Root 57 tables / 54 indexes / 373 columns; declarations, columns, FK and index attributes match frozen gate\n');
+  process.stdout.write('distribution schema: actual Root 59 tables / 55 indexes / 383 columns; declarations, columns, FK and index attributes match frozen gate\n');
 } finally {
   await mf?.dispose();
   rmSync(own, { recursive: true, force: true });

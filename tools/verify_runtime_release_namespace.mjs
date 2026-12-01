@@ -85,7 +85,7 @@ assert.equal(current.releaseId, 'attempt-winner'); checks++;
 const chapter = await get('/play-api/v1/file?role=chapter%3Ac1', current.ticket);
 assert.equal(chapter.status, 200); assert.deepEqual(await chapter.json(), { fixture: 'attempt-winner:c1' }); checks++;
 const oldChapter = await get('/play-api/v1/file?role=chapter%3Ac1', oldTicket);
-assert.equal(oldChapter.status, 200); assert.deepEqual(await oldChapter.json(), { fixture: '0:c1' }); checks++;
+assert.equal(oldChapter.status, 409); assert.equal((await oldChapter.json()).error, 'RELEASE_CHANGED'); checks++;
 const beforeMismatch = await r2.get(prefix + 'control/current.json');
 await assert.rejects(() => publish(candidate('attempt-winner', 'changed-body'), beforeMismatch), /immutable mismatch/);
 check('reusing an attempt with different bytes is not an idempotent retry', () => {

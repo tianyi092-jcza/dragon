@@ -1,10 +1,11 @@
 // Read-only closure check for a frozen operation. No SQL/current-draft lookup,
 // uploads, URL fetching, image decoding, compiler admission or game-rule proof.
+import { runtimeInventory } from './runtime-inventory.mjs';
 import { createHash } from 'node:crypto';
 import { DISTRIBUTION_PAYLOAD_LIMIT } from '../server/distributionledger.js';
 import { projectPublicationCatalog } from '../server/publicationcatalog.js';
 import { validateFirstOnlineReference, firstOnlineReceiptKey, receiptVisibleAt } from '../reader/firstonline.js';
-import { ASSET_TYPES, MAX_METADATA_BYTES, isGameId, isId, isChapterId, isOrdinal, parseJSON, sameIdentity, validateIndex, validateRuntimeReference } from '../reader/runtimecontract.js';
+import { ASSET_TYPES, isCityPictureEntry, MAX_METADATA_BYTES, isGameId, isId, isChapterId, isOrdinal, parseJSON, sameIdentity, validateRuntimeReference } from '../reader/runtimecontract.js';
 import { directoryPointerFromProjection } from './directory-pointer.mjs';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -70,6 +71,8 @@ function projectionEntries(projection, context) {
 export function manifestRoles(index, manifest) {
   check(((manifest?.schemaVersion === 1 && manifest.buildFormat === 'studio-app-2') || (manifest?.schemaVersion === 2 && manifest.buildFormat === 'studio-app-3') || (manifest?.schemaVersion === 3 && manifest.buildFormat === 'studio-world-grid-1')) && manifest.identity?.gameId === index.gameId && manifest.identity?.draftRevision === index.revision && manifest.identity?.sourceDigest === index.sourceDigest && same(manifest.chapters, index.chapters));
   check(Array.isArray(manifest.assets) && Array.isArray(manifest.minimapAssets) && Array.isArray(manifest.portraits));
+  const pictures = manifest.cityPictures === undefined ? [] : manifest.cityPictures;
+  check(Array.isArray(pictures) && pictures.every(isCityPictureEntry));
   const roles = new Set(['manifest', ...index.chapters.map(id => `chapter:${id}`)]);
   const add = value => {
     check(plain(value) && typeof value.assetId === 'string');
@@ -80,6 +83,10 @@ export function manifestRoles(index, manifest) {
   for (const value of [...manifest.assets, ...manifest.minimapAssets]) {
     const ref = add(value);
     check(Object.hasOwn(ASSET_TYPES, value.assetId) && ref.contentType === ASSET_TYPES[value.assetId] && value.url === `/api/trial-asset?game=${encodeURIComponent(index.gameId)}&revision=${index.revision}&digest=${index.sourceDigest}&asset=${value.assetId}`);
+  }
+  for (const picture of pictures) {
+    const ref = add(picture);
+    check(ref.contentType === picture.mime && picture.url === `/api/trial-asset?game=${encodeURIComponent(index.gameId)}&revision=${index.revision}&digest=${index.sourceDigest}&asset=${picture.assetId}`);
   }
   for (const value of manifest.portraits) {
     const ref = add(value);
@@ -147,10 +154,9 @@ export function createDistributionResourceVerifier({ r2, prefix = '', verifyStat
       else await read(ref);
     }
     const staticManifests = [];
-    for (const selected of entries) {
-      const indexBytes = await read({ ...selected.runtime, contentType: 'application/json' });
-      const index = validateIndex(parseJSON(indexBytes));
-      check(sameIdentity(index, selected) && same(index.chapters, selected.chapters));
+    for (const selected of entries) for await (const {index} of runtimeInventory(selected.runtime,
+      ref => read({...ref,contentType:'application/json'}), {gameId:selected.gameId, selection:selected, chapterRoots:true})) {
+      if (index.version === 2) continue; // Directory itself has no file roles.
       const manifest = parseJSON(await read(index.resources.manifest));
       manifestRoles(index, manifest);
       // Actual packs also reference trusted static seasonal art. Until the

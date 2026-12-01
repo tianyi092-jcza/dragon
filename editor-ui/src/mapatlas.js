@@ -12,7 +12,7 @@ export function createMapAtlasLoader({ api, install, publish, path = '/api/admin
     install(null); image?.close(); image = null;
     publish({ atlasLoading: true, atlasError: '', season });
     try {
-      const result = await api(path + '?season=' + selectedSeason, undefined, { binary: true, maxBytes: descriptor.byteLength, feedback: 'local' });
+      const result = await api(path + (path.includes('?')?'&':'?')+'season=' + selectedSeason, undefined, { binary: true, maxBytes: descriptor.byteLength, feedback: 'local' });
       if (mark !== generation) return;
       if (result.bytes.length !== descriptor.byteLength || result.sha256 !== descriptor.sha256) throw new Error('圖集長度或摘要不符');
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', result.bytes)), byte => byte.toString(16).padStart(2, '0')).join('');

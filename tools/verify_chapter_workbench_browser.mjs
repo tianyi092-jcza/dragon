@@ -13,9 +13,9 @@ const modules = { 'client.js': 'client.txt', 'shell-ui.js': 'shell-ui.txt', 'dra
 const server = createServer(async (req, res) => {
   const name = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
   if (name === 'favicon.ico') return res.writeHead(204).end();
-  const file = modules[name] ?? (['index.html', 'shell-ui.css', 'style.css'].includes(name) ? name : null);
+  const file = modules[name] ?? (['index.html','auth-logo.png','brand.png', 'shell-ui.css', 'style.css'].includes(name) ? name : null);
   if (!file) return res.writeHead(404).end();
-  res.setHeader('Content-Type', name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html');
+  res.setHeader('Content-Type', name.endsWith('.png') ? 'image/png' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html');
   res.end(await readFile(new URL(file, root)));
 });
 const gameId = '11111111-1111-4111-8111-111111111111';
@@ -48,7 +48,7 @@ try {
   page.on('console', message => {
     if (message.type() !== 'error') return;
     if (message.location().url.endsWith(`/api/games/${gameId}/copy`) && /status of 422\b/.test(message.text())) expectedRejectionLogs.push(message.text());
-    else errors.push(message.text());
+    else errors.push(message.location().url+' '+message.text());
   });
   page.on('response', response => { if (response.url().endsWith(`/api/games/${gameId}/copy`) && response.status() === 422) expectedRejections.push(response.status()); });
   page.on('requestfailed', request => errors.push(request.url() + ': ' + request.failure()?.errorText));
@@ -78,7 +78,7 @@ try {
             factions: [{ idx: 0, monarch_idx: 0, advisor_idx: null, diplomat_idx: null, capital: 0, money: 0, reserve_cav: 0, reserve_arc: 65535, reserve_inf: 0 }],
             nativeFactionSlotRaw: CHAPTER_BASE.factionSlots.map((raw, slot) => slot === 17 ? '8000' + raw.slice(4) : raw),
             generals: Array.from({ length: 52 }, (_, idx) => ({ idx, name: '將' + idx, hao: '', attr: 0x90, active: true, appear_months: idx === 2 ? 0 : 9, status: 0, captive_flag: 255, join_faction: null, faction: idx === 0 || idx === 2 ? 0 : idx === 6 ? 17 : null })),
-            cities: Array.from({ length: 193 }, (_, idx) => ({ idx, name: '城' + idx, faction: idx === 0 ? 0 : null, governor: null, troops: idx === 0 ? 118 : 0, prod: 0, max_prod: 100, troops_cap: idx === 0 ? 255 : 100, growth: 0, defence: 0 })) } };
+            cities: Array.from({ length: 193 }, (_, idx) => ({ idx, name: '城' + idx, x: idx, y: 0, faction: idx === 0 ? 0 : null, governor: null, troops: idx === 0 ? 118 : 0, prod: 0, max_prod: 100, troops_cap: idx === 0 ? 255 : 100, growth: 0, defence: 0 })) } };
           data.cities['extended-city'] = { name: '主表193', runtimeSlot: 192, x: 383, y: 255, type: 3, view: 217, max_prod: 321 };
         } else if (body.patch.delete) {
           const { chapterId } = body.patch.delete;
@@ -185,7 +185,7 @@ try {
   await idle();
   assert.equal(approvals, 1, 'confirmation sends exactly one approval');
   assert.equal(await approveButton.isDisabled(), true, 'approved row is reread and no longer actionable');
-  await page.locator('#menu [data-view="draft-editor"]').click();
+  await page.locator('#menu [data-view="chapters-editor"]').click();
   await page.locator('#identity').filter({ hasText: 'fixture' }).waitFor(); await idle();
   await page.getByRole('button', { name: '重新整理', exact: true }).first().click(); await idle();
   await page.locator('.current-game .el-select').click();
@@ -490,7 +490,7 @@ try {
   assert.deepEqual(posts.at(-1).patch.edits[0], { op: 'city-faction', chapterId: 'chapter-1', cityIdx: 4, factionId: 0 });
   assert.equal(data.chapters['chapter-1'].state.cities[4].faction, 0);
   assert.ok((await cityFourRow.locator('[data-city-faction-readonly]').textContent()).includes('將0'), 'successful ownership save is re-read');
-  assert.match(await page.locator('#status').textContent(), /操作完成/, 'a later successful operation replaces the rejection notice');
+  assert.match(await page.locator('#status').textContent(), /章節設定已保存並重讀/, 'a later successful operation replaces the rejection notice');
   assert.equal(await cities.getByRole('columnheader', { name: '內政官', exact: true }).count(), 0);
   assert.equal(await cities.locator('[data-city-governor]').count(), 0);
   await assertFluidTable(page.locator('#chapters-cities-table'));
@@ -677,17 +677,7 @@ try {
   await extendedCity.locator('[data-number-edit]').click();
   assert.equal(await extendedCity.locator('[data-city-faction]').getByRole('combobox').isDisabled(), false, 'retired capital unlocks after re-read');
   await extendedCity.locator('[data-number-cancel]').click();
-  await page.locator('#menu [data-view="draft-editor"]').click(); await idle();
-  assert.equal(await page.locator('#draft-role-editor, #draft-role-unknown, #faction-create-monarch, #draft-chapters, #draft-chapter-create, #draft-resources').count(), 0, 'game management has no duplicate legacy chapter, appointment or raw-unit resource forms');
-  const oldIntroduction = await page.locator('#draft-introduction').inputValue(), beforeMetadata = posts.length;
-  await page.locator('#draft-introduction').fill('保留未保存簡介');
-  await page.locator('#menu [data-view="chapters-editor"]').click(); await idle();
-  await page.locator('#menu [data-view="draft-editor"]').click(); await idle();
-  assert.equal(await page.locator('#draft-introduction').inputValue(), '保留未保存簡介', 'metadata survives hidden-panel remount');
-  await page.locator('#draft-cancel-edits').click(); await idle();
-  assert.equal(await page.locator('#draft-introduction').inputValue(), oldIntroduction);
-  assert.equal(posts.length, beforeMetadata, 'metadata navigation and cancellation write nothing');
-  await page.locator('#menu [data-view="chapters-editor"]').click(); await idle();
+  assert.equal(await page.locator('#menu [data-view="draft-editor"]').count(),0,'retired draft page is not a second chapter editor');
   await panel.getByRole('tab', { name: '章節管理', exact: true }).click();
   const beforeDelete = JSON.stringify(data), beforeDeletePosts = posts.length;
   const masterBeforeDelete = JSON.stringify({ generals: data.generals, cities: data.cities }), otherBeforeDelete = JSON.stringify(otherData);

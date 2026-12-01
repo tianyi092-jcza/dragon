@@ -1,6 +1,6 @@
 // Standalone backup page, not a gameplay/Trial surface. Each operation obtains
 // fresh current-release admission; no pack or save permission survives it.
-import { loadPlayerChapters, admitPlayerChapter } from '../player/playerchapters.js';
+import { loadPlayerChapters, admitPlayerChapter, chapterManifestDigest } from '../player/playerchapters.js';
 import { loadPlayerPack } from '../player/playerpack.js';
 import { createPlayerEnvironment } from '../player/playerenvironment.js';
 import { createPlayerSaveStore } from '../player/playersaves.js';
@@ -74,7 +74,7 @@ export function mountFormalBackup({ root, reader, createStore, compilerRevision,
     const ordinal = saveReleaseOrdinalFromVersion(preview.selection.ordinal);
     for (const entry of catalog) {
       const line = make('p', `槽${entry.slot + 1}　${entry.label ?? ''}　`);
-      if (entry.releaseId === preview.selection.releaseId && entry.releaseOrdinal === ordinal && entry.chapterId === chapter.value && entry.manifestDigest === preview.selection.manifestDigest) {
+      if (entry.releaseId === preview.selection.releaseId && entry.releaseOrdinal === ordinal && entry.chapterId === chapter.value && entry.manifestDigest === chapterManifestDigest(preview.selection, chapter.value)) {
         const button = make('button', '匯出目前槽 JSON'); button.type = 'button';
         button.onclick = () => run(async () => {
           const { saves } = await bound(), text = await saves.exportBackup(entry.slot); current();

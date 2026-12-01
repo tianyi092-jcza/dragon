@@ -376,7 +376,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section :id="model.gameScoped ? 'game-map-editor' : 'base-map-editor'" class="base-map-panel" @keydown="undoKey">
+  <section :id="model.chapterId ? 'chapter-map-editor' : model.gameScoped ? 'game-map-editor' : 'base-map-editor'" class="base-map-panel" @keydown="undoKey">
     <div class="base-map-body">
     <header class="base-map-toolbar" aria-label="地圖工具">
       <div class="base-map-controls">

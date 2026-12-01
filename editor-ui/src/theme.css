@@ -80,6 +80,8 @@ body { overflow: hidden; }
 .chapter-option-number { width: 2em; margin-right: 1em; }
 .chapter-option-name { width: 8em; margin-right: 1em; }
 .chapter-option-date { width: 12em; }
+.chapter-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.chapter-heading #status { margin:0; text-align:right; align-self:flex-end; }
 #chapters-editor .chapter-switch { width: 340px; }
 /* 全站表單已統一為基礎用法 ElForm；堆疊間距交給框架預設，這裡只保留佈局。 */
 .el-form:not(.chapter-create-form) { margin: 16px 0; }

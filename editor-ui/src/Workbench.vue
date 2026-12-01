@@ -103,9 +103,9 @@ async function go(view) {
       </div>
     </aside>
     <main class="workbench-main">
-      <div class="page-heading" :hidden="!ready"><h1>{{ title }}</h1></div>
-      <div class="page-line" :hidden="!ready || Boolean(activeMap)">
-        <p id="status" role="status" aria-live="polite" :hidden="Boolean(activeMap)">{{ state.statusMessage }}</p>
+      <div class="page-heading" :class="{'chapter-heading':state.view==='chapters-editor'}" :hidden="!ready"><h1>{{ title }}</h1><p v-if="state.view==='chapters-editor'" id="status" role="status" aria-live="polite">{{ state.statusMessage }}</p></div>
+      <div class="page-line" :hidden="!ready || Boolean(activeMap) || state.view==='chapters-editor'">
+        <p v-if="state.view!=='chapters-editor'" id="status" role="status" aria-live="polite" :hidden="Boolean(activeMap)">{{ state.statusMessage }}</p>
         <div id="workspace-context" class="workspace-context" :hidden="Boolean(activeMap) || !draftModel.context || state.view === 'catalog-editor' || state.view === 'copy' || state.view === 'management-editor'">
           <span v-if="draftModel.context">目前草稿：{{ draftModel.context.name }}／{{ draftModel.context.gameId }}<strong v-if="draftModel.context.dirty">／有未保存修改</strong><strong v-if="draftModel.context.pending">／原操作未確認</strong><strong v-if="!draftModel.context.verified">／尚須明確載入</strong></span>
         </div>

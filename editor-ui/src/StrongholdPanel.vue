@@ -12,7 +12,9 @@ import { ElTable, ElTableColumn } from 'element-plus/es/components/table/index.m
 // 與基礎據點同版式：無固定寬、100% 自適應撐滿（不設橫向滾動），表頭單行不回行；
 // 城池據點＝這款遊戲的共享資料（192 座，全章共用）。座標由地圖放置寫回，這裡只讀；
 // 所屬勢力／首都等屬章節屬性，不在本頁。加載走副本頁，不再經過修訂。
-const props = defineProps({ model: Object, actions: Object, busy: Boolean });
+const props = defineProps({ model: Object, actions: Object, busy: Boolean, chapter:Object });
+const emit=defineEmits(['editing']);
+const prefix=computed(()=>props.chapter?'chapter-stronghold':'stronghold');
 
 const NUMBERS = { max_prod: 65535, prod: 65535, growth: 255, defence: 255, troops: 255, type: 255 };
 const FIELDS = ['max_prod', 'prod', 'growth', 'defence', 'troops', 'type'];
@@ -40,10 +42,11 @@ watch(status, message => { if (String(message ?? '').trim()) notifyInfo(message)
 const cityName = value => String(value ?? '').normalize('NFC').trim();
 
 const page = computed(() => props.model?.copy?.page ?? null);
-const cities = computed(() => page.value?.cities ?? null);
+const cities = computed(() => props.chapter ? props.chapter.cities.map(c=>({...c,...(c.pendingChapter?c.definition:{troops_cap:c.troopsCap,max_prod:c.maxProd})})) : page.value?.cities ?? null);
+watch(editing,v=>emit('editing',v!==null));
 const placements = computed(() => page.value?.placements ?? {});
-const mapPlaced = row => Boolean(placements.value[row.cityId]);
-const mapLabel = row => { const place = placements.value[row.cityId]; return place ? `${place.x}, ${place.y}` : ''; };
+const mapPlaced = row => props.chapter ? row.x!=null && row.y!=null : Boolean(placements.value[row.cityId]);
+const mapLabel = row => { const place = props.chapter ? mapPlaced(row)&&row : placements.value[row.cityId]; return place ? `${place.x}, ${place.y}` : '—'; };
 const loaded = computed(() => cities.value ?? []);
 const supported = computed(() => Boolean(page.value));
 const canLoad = computed(() => !loading.value && !props.busy && Boolean(props.model?.fields?.gameId));
@@ -63,6 +66,7 @@ const columns = [
   { key: 'troops_cap', title: '城兵上限*10', sortable: false },
   { key: 'battleMapId', title: '攻城戰場', sortable: false },
   { key: 'view', title: '據點圖片', sortable: false },
+  ...(props.chapter?[{key:'faction',title:'所屬勢力'},{key:'capital',title:'首都'}]:[]),
   { key: 'actions', title: '操作', sortable: false },
 ];
 // 無固定寬、100% 自適應撐滿：最小寬只保證內容不擠壓，表頭單行不回行。
@@ -101,7 +105,8 @@ async function remove(row) {
   failure.value = ''; status.value = '';
   if (!window.confirm(`確定刪除據點「${row.name}」嗎？刪除後不可恢復。`)) return;
   try {
-    const reply = await props.actions.cityCopyRemove(row.cityId, { feedback: 'local' });
+    const reply = props.chapter ? await props.actions.chapterWorldCommand(props.chapter.chapterId,{op:'delete-city',cityId:row.cityId}) : await props.actions.cityCopyRemove(row.cityId, { feedback: 'local' });
+    if(props.chapter && !reply)return;
     editing.value = null;
     if (typeof reply === 'string') status.value = reply;
   } catch (error) {
@@ -129,6 +134,7 @@ async function load() {
 function startEdit(row) {
   if (locked.value) return;
   editing.value = row.cityId;
+  form.faction=row.faction;
   form.name = row.name ?? '';
   form.region = row.region ?? '';
   for (const key of FIELDS) form[key] = row[key] ?? '';
@@ -170,7 +176,13 @@ async function save(row) {
   for (const key of FIELDS) patch[key] = Number(form[key]);
   patch.troops_cap = Number(form.troops_cap);
   try {
-    const reply = await props.actions.cityCopySave(row.cityId, patch);
+    let reply;
+    if(props.chapter){
+      if(form.faction!==row.faction)patch.faction=form.faction;
+      const values=Object.fromEntries(Object.entries(patch).filter(([k,v])=>v!==row[k] && !(row[k]==null && form[k]==='')));
+      reply=Object.keys(values).length ? await props.actions.chapterWorldCommand(props.chapter.chapterId,{op:'edit-city',cityId:row.cityId,values}) : '沒有變更。';
+      if(!reply)return;
+    } else reply=await props.actions.cityCopySave(row.cityId, patch);
     editing.value = null;
     // 控制器保存後已重讀副本：行回到只讀時顯示新值，不另起一次讀取。
     if (typeof reply === 'string') status.value = reply;
@@ -181,16 +193,16 @@ async function save(row) {
 </script>
 
 <template>
-  <section id="stronghold-editor" class="module-card">
+  <section :id="prefix+'-editor'" class="module-card">
     <div class="module-toolbar">
-      <ElButton id="stronghold-load" :aria-busy="loading" :disabled="!canLoad" @click="load()">加載</ElButton>
-      <StrongholdCreate prefix="stronghold" :columns="columns" :cities="loaded" :save="actions.cityCopyCreate" :busy="busy" :locked="locked" />
-      <ElInput id="stronghold-search" v-model="search" type="search" placeholder="搜尋據點名稱" aria-label="搜尋據點名稱" :disabled="!supported" />
-      <span id="stronghold-status" role="status" class="stronghold-status">{{ failure || status }}</span>
+      <ElButton :id="prefix+'-load'" :aria-busy="loading" :disabled="!canLoad" @click="load()">加載</ElButton>
+      <StrongholdCreate :prefix="prefix" :columns="columns" :cities="loaded" :save="chapter ? city=>actions.chapterWorldCommand(chapter.chapterId,{op:'create-city',city}) : actions.cityCopyCreate" @editing="emit('editing',$event)" :busy="busy" :locked="locked" />
+      <ElInput :id="prefix+'-search'" v-model="search" type="search" placeholder="搜尋據點名稱" aria-label="搜尋據點名稱" :disabled="!supported" />
+      <span :id="prefix+'-status'" role="status" class="stronghold-status">{{ failure || status }}</span>
     </div>
     <SiegeThumbPicker :visible="pickerVisible" :city-type="form.type" :value="form.battleMapId" @select="form.battleMapId = $event" @close="pickerVisible = false" />
     <div v-if="supported" class="table-region" tabindex="0">
-      <ElTable id="stronghold-table" ref="table" :data="pagedRows" height="100%" row-key="cityId" @sort-change="onSortChange">
+      <ElTable :id="prefix+'-table'" ref="table" :data="pagedRows" height="100%" row-key="cityId" @sort-change="onSortChange">
         <ElTableColumn v-for="column in columns" :key="column.key" :prop="column.key" :label="column.title" :sortable="column.sortable ? 'custom' : false" :sort-orders="['ascending', 'descending']" :width="column.key === 'seq' ? 60 : column.key === 'battleMapId' ? 180 : undefined" :min-width="minWidths[column.key]">
           <template #header><span :data-column="column.key" :data-sort="column.sortable ? column.key : undefined">{{ column.title }}</span></template>
           <template #default="{ row }">
@@ -201,6 +213,11 @@ async function save(row) {
                 <ListRowActions :editing="editing === row.cityId" :busy="busy" :locked="locked" @save="save(row)" @cancel="cancelEdit()" @edit="startEdit(row)" />
                 <ElButton v-if="editing !== row.cityId" data-action="delete" :disabled="!canRemove(row)" :title="mapPlaced(row) ? '已在地圖上使用，不能刪除' : '刪除此據點'" @click="remove(row)">刪除</ElButton>
                 </div>
+              </template>
+              <template v-else-if="column.key==='capital'">{{ chapter.factions.some(f=>f.capital===row.idx)?'✓':'—' }}</template>
+              <template v-else-if="column.key==='faction'">
+                <ElSelect v-if="editing===row.cityId && !row.pendingChapter && !chapter.factions.some(f=>f.capital===row.idx)" v-model="form.faction" :empty-values="[undefined]"><ElOption :value="null" label="中立"/><ElOption v-for="f in chapter.factions" :key="f.slot" :value="f.slot" :label="chapter.generals.find(g=>g.slot===f.monarchSlot)?.name"/></ElSelect>
+                <template v-else>{{ chapter.generals.find(g=>g.slot===chapter.factions.find(f=>f.slot===row.faction)?.monarchSlot)?.name ?? '中立' }}</template>
               </template>
               <template v-else-if="column.key === 'map'">
                 <span data-map-coord>{{ mapLabel(row) }}</span>
@@ -232,12 +249,12 @@ async function save(row) {
       </ElTable>
     </div>
     <p v-else id="stronghold-unsupported" class="stronghold-note">先按「加載」讀取這款遊戲的據點資料。</p>
-    <ListPagination v-if="supported" id="stronghold-pagination" v-model:current-page="currentPage" v-model:page-size="pageSize" :total="total" :disabled="busy" />
+    <ListPagination v-if="supported" :id="prefix+'-pagination'" v-model:current-page="currentPage" v-model:page-size="pageSize" :total="total" :disabled="busy" />
   </section>
 </template>
 
 <style scoped>
-#stronghold-editor:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+:is(#stronghold-editor,#chapter-stronghold-editor):not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
 #stronghold-table :deep(th .cell) { white-space: nowrap; }
 .siege-cell { display: flex; align-items: center; gap: 8px; }
 .siege-text { display: flex; flex-direction: column; line-height: 1.5; white-space: nowrap; }

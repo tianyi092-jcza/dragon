@@ -165,14 +165,15 @@ const beforeCompiled = validateSystemBaseMap(initialTemplate, sha).compiled;
 assert.deepEqual(validateSystemBaseMap(splitReply.value.snapshot.template, sha).compiled.terrainBytes, beforeCompiled.terrainBytes);
 assert.ok(splitReply.value.snapshot.template.content.selectionGroups.some(group => childIds.every(id => group.members.some(member => member.id === id))));
 const removeEdit = { op: 'decoration-remove', memberIds: childIds };
-const refusedEdit = await post(baseMapPath + '/save', { edits: [removeEdit] });
+// sea-ground-1 has a known seabed: removing decoration alone is now valid.
+// A fixed-base fill after the valid removal must instead reject the whole batch.
+const cells = footprint.map(([dx, dy]) => (piece.y + dy) * 384 + piece.x + dx);
+const refusedEdit = await post(baseMapPath + '/save', { edits: [removeEdit, { op: 'base-fill', cells, tile: 16, geography: 0 }] });
 assert.equal(refusedEdit.status, 422);
 assert.equal(refusedEdit.value.error, 'BASE_MAP_INVALID');
 assert.equal((await (await getBaseMap(adminToken)).json()).snapshot.digest, splitReply.value.snapshot.digest);
 assert.equal((await post(baseMapPath + '/save', { edits: [removeEdit] }, { token: ownerToken, csrf: await csrfFor(ownerToken) })).status, 403);
-const cells = footprint.map(([dx, dy]) => (piece.y + dy) * 384 + piece.x + dx);
-// Explicit test-author byte choice, not a guessed original hidden ground.
-const editReply = await post(baseMapPath + '/save', { edits: [removeEdit, { op: 'base-fill', cells, tile: 16, geography: 0 }] });
+const editReply = await post(baseMapPath + '/save', { edits: [removeEdit] });
 assert.equal(editReply.status, 200, JSON.stringify(editReply.value));
 assert.equal(editReply.value.snapshot.version, 3);
 const afterCompiled = validateSystemBaseMap(editReply.value.snapshot.template, sha).compiled;
@@ -180,13 +181,13 @@ assert.notDeepEqual(afterCompiled.terrainBytes, beforeCompiled.terrainBytes);
 assert.deepEqual(afterCompiled.roadGraph, beforeCompiled.roadGraph);
 const templateBeforePurge = sql.exec('SELECT * FROM system_base_map').toArray();
 assert.equal((await post(baseMapPath + '/initialize', {})).value.snapshot.digest, editReply.value.snapshot.digest);
-checks.push('基礎地圖HTTP拆片維護組引用、unknown拒絕保留舊版、明確補底保存重編與重進不覆寫編輯');
+checks.push('基礎地圖HTTP拆片維護組引用、固定海底拒改保留舊版、移除裝飾保存重編與重進不覆寫編輯');
 
-const TABLES = [ // 與 server/gamepurge.js 一致的 35 张含 game_id 表（分發帳本三表除外）
+const TABLES = [ // 與 server/gamepurge.js 一致的 36 张含 game_id 表（分發帳本三表除外）
   'content_used_ids', 'content_names', 'content_audits',
   'content_announcements', 'content_game_validations', 'content_snapshots', 'content_releases', 'game_releases', 'published_games', 'published_packs',
   'published_pack_chapters', 'published_pack_assets', 'copy_requests', 'copy_objects', 'copy_origins',
-  'game_copies', 'publish_slots', 'copy_validations',
+  'chapter_world_records', 'game_copies', 'publish_slots', 'copy_validations',
   'content_http_command_targets', 'content_http_command_proofs', 'draft_requests', 'draft_objects', 'draft_references',
   'draft_topology_moves', 'draft_topology_rebuilds', 'compile_jobs', 'fallback_compile_objects',
   'data_compile_objects', 'image_compile_objects', 'content_private_writes', 'content_deletion_operations',
@@ -201,6 +202,7 @@ assert.ok(initial, 'fixture 必須先建立遊戲列');
 // T1–T8 副本三表：用真 GameCopyStore 建表（与生产 DDL 逐字节一致），再种一行，证明 purge 一并清零。
 new GameCopyStore({ storage, principal: () => ({}), games: { assertNotDeleting() {}, listOwn: () => [] } });
 { const digest = 'a'.repeat(64), now = '2026-11-01T00:00:00.000Z';
+  for (const target of [gameId, twinGameId]) sql.exec('INSERT INTO chapter_world_records VALUES(?,?,?)', target, sha('{}'), '{}');
   sql.exec('INSERT OR REPLACE INTO game_copies VALUES(?,?,?,?,?)', gameId, 'owner', '{}', digest, now);
   sql.exec("INSERT OR REPLACE INTO publish_slots VALUES(?,?,?,?,?,?,?)", gameId, null, null, digest, 'empty', null, null);
   sql.exec('UPDATE publish_slots SET description=? WHERE game_id=?', '保留刪除入口測試', gameId);
@@ -287,6 +289,8 @@ const receipt = purged.value;
 assert.equal(receipt.version, 1); assert.equal(receipt.state, 'purged'); assert.equal(receipt.gameId, gameId);
 assert.equal(receipt.tables, TABLES.length);
 assert.equal(receipt.removed.content_games, 1);
+assert.equal(receipt.removed.chapter_world_records, 1);
+assert.deepEqual(sql.exec('SELECT world_json FROM chapter_world_records WHERE game_id=?', twinGameId).toArray().map(row=>row.world_json), ['{}']);
 assert.equal(receipt.removed.content_deletion_fences, 1);
 assert.match(receipt.purgedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
 assert.ok(['completed', 'not-applicable', 'pending'].includes(receipt.retirement?.state), '回執必須回報帳本退役狀態：' + JSON.stringify(receipt.retirement));

@@ -60,6 +60,10 @@ export function emptyGeneralSlot(idx) {
     captive_flag: 0xff, appear_months: 0, join_faction: null, faction: null, active: false,
     is_monarch: false, specialty_low_bits: "000" };
 }
+export function blankChapterPeopleAndDate(start) {
+  return { start: captureStart(start), generals: Array.from({ length: 128 }, (_, slot) => emptyGeneralSlot(slot)) };
+}
+
 export function materializeChapterState(game, chapterId, start) {
   if (!isPlainObject(game) || !isPlainObject(game.chapters)) { throw new TypeError('game source required'); }
   const chapter = game.chapters[chapterId];
@@ -69,7 +73,7 @@ export function materializeChapterState(game, chapterId, start) {
   const state = chapter.state;
   if (!isPlainObject(state)) { throw new TypeError('chapter state required'); }
   if ((state.cities ?? []).length || (state.generals ?? []).length) { throw new RangeError('chapter state is already materialized'); }
-  const captured = captureStart(start);
+  const blank = blankChapterPeopleAndDate(start);
   const bySlot = new Map();
   for (const definition of Object.values(game.cities ?? {})) { bySlot.set(definition.runtimeSlot, definition); }
   const cities = CHAPTER_BASE.cities.map(([name, base], slot) => {
@@ -99,9 +103,7 @@ export function materializeChapterState(game, chapterId, start) {
       type, view, governor: null,
       x: readWord(raw, FIELD_BYTES.x[0]), y: readWord(raw, FIELD_BYTES.y[0]), raw };
   });
-  state.start = captured;
-  // 128 槽是空位（不是身份）：空白章不伪造 128 个武將，身份由 generalId 承载。
-  state.generals = Array.from({ length: 128 }, (_, slot) => emptyGeneralSlot(slot));
+  Object.assign(state, blank);
   state.factions = [];
   state.cities = cities;
   // fresh 的城記錄輸入（P37）就是同一批位元組，兩者必須逐槽一致。

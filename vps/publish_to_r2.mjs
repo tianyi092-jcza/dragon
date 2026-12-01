@@ -14,6 +14,8 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { r2client } from './r2client.mjs';
 import { DistributionOutbox } from '../server/distribution.js';
+import {decodeChapterPackRows} from '../server/chapterpackrows.js';
+import {buildChapterRuntimeCandidate} from './chapter-runtime-candidate.mjs';
 import { buildRuntimeIndex } from './runtime-index.mjs';
 import { MAX_METADATA_BYTES, isGameId, requireValue } from '../reader/runtimecontract.js';
 import { validatePublicationRoot } from '../reader/publicationroot.js';
@@ -80,7 +82,8 @@ export function buildPayload(db, { prefix = '', onlyGame = null } = {}) {
     const release = db.prepare('SELECT game_id,release_id,ordinal,draft_revision,source_digest,created_at FROM content_releases WHERE game_id=? AND ordinal=?').get(gameId, pin.ordinal);
     const chapters = db.prepare('SELECT chapter_id,state_json FROM published_pack_chapters WHERE game_id=? ORDER BY chapter_id').all(gameId);
     const assets = db.prepare('SELECT asset_id,sha256,byte_length,bytes FROM published_pack_assets WHERE game_id=? ORDER BY asset_id').all(gameId);
-    const runtime = buildRuntimeIndex(pin, release, pack, chapters, assets);
+    const batch=pack && decodeChapterPackRows(pack,chapters,assets);
+    const runtime = batch ? buildChapterRuntimeCandidate(pin,release,batch) : buildRuntimeIndex(pin, release, pack, chapters, assets);
     files.push(...runtime.files.map(file => ({ ...file, key: `${prefix}${file.key}` })));
     dependencies.push(...runtime.dependencies.map(ref => ({ ...ref, key: `${prefix}${ref.key}` })));
     releases.push({ ...release, runtime: runtime.reference });

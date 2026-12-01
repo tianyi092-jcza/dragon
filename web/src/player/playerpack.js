@@ -1,6 +1,6 @@
 // Immutable formal-session bytes -> owned Blob URLs. No Trial capability, engine
 // execution, storage, latest-release lookup or built-in-resource fallback.
-import { ASSET_TYPES, MAX_METADATA_BYTES, MAX_RESOURCE_BYTES, isDigest, isChapterId, mapLimited, parseJSON, sha256, validateIdentity } from './runtimecontract.js';
+import { ASSET_TYPES, isCityPictureEntry, MAX_METADATA_BYTES, MAX_RESOURCE_BYTES, isDigest, isChapterId, mapLimited, parseJSON, sha256, validateIdentity } from './runtimecontract.js';
 // 資源併發上限：鏈路每趟 0.7–1.5 s，6 路剛好把 173 個資源壓到十幾秒且不打爆瀏覽器連線池。
 const PACK_PARALLEL = 6;
 import { isNorthExtension, isSupportedMapExtent } from '../content/authoring/mapextent.js';
@@ -36,7 +36,7 @@ function declaration(entry) {
 }
 export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes, readStatic, urls = globalThis.URL, northExperiment = false, mapExtent = false }) {
   if (typeof session?.read !== 'function' || typeof session?.state !== 'function' || typeof compilerRevision !== 'string' || !compilerRevision || !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1 || typeof readStatic !== 'function' || typeof urls?.createObjectURL !== 'function' || typeof urls?.revokeObjectURL !== 'function') throw new TypeError('fixed session, compiler pin, explicit byte budget and trusted static/URL ports required');
-  const identityKeys = ['gameId', 'releaseId', 'ordinal', 'revision', 'sourceDigest', 'chapterId', 'chapters', 'manifestDigest', 'name', 'publishedAt'];
+  const identityKeys = ['gameId', 'releaseId', 'ordinal', 'revision', 'sourceDigest', 'chapterId', 'chapters', 'manifestDigest', 'name', 'publishedAt', ...(session.identity?.manifestScope === 'chapter' ? ['manifestScope'] : [])];
   const identity = structuredClone(Object.fromEntries(identityKeys.map(key => [key, session.identity?.[key]])));
   try { validateIdentity(identity); } catch { fail('PLAYER_PACK_INVALID'); }
   check(Array.isArray(identity.chapters) && identity.chapters.length > 0 && identity.chapters.every(id => isChapterId(id, identity.gameId)) && new Set(identity.chapters).size === identity.chapters.length && identity.chapters.includes(identity.chapterId) && isDigest(identity.manifestDigest));
@@ -81,7 +81,7 @@ export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes,
     const expanded = allowGrid && manifest.schemaVersion === 3 && manifest.buildFormat === 'studio-world-grid-1';
     const roles = expanded ? { ...baseRoles, roadGraph: 'world-road-grid' } : rolesFor(manifest);
     check(roles !== undefined);
-    check(manifest.identity?.gameId === identity.gameId && manifest.identity.draftRevision === identity.revision && manifest.identity.sourceDigest === identity.sourceDigest && JSON.stringify(manifest.chapters) === JSON.stringify(identity.chapters));
+    check(manifest.identity?.gameId === identity.gameId && manifest.identity.draftRevision === identity.revision && manifest.identity.sourceDigest === identity.sourceDigest && JSON.stringify(manifest.chapters) === JSON.stringify(identity.manifestScope === 'chapter' ? [identity.chapterId] : identity.chapters));
     check(manifest.world?.id === identity.gameId + '-world' && manifest.world.revision === identity.sourceDigest && manifest.world.tileSize === 16 && (expanded
       ? (mapExtent === true ? isSupportedMapExtent(manifest.world) : isNorthExtension(manifest.world))
       : manifest.world.width === 384 && manifest.world.height === 256 && (manifest.world.minX ?? 0) === 0 && (manifest.world.minY ?? 0) === 0));
@@ -103,7 +103,7 @@ export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes,
     check(manifest.cityPictures === undefined || Array.isArray(manifest.cityPictures));
     for (const entry of manifest.cityPictures ?? []) {
       declaration(entry);
-      check(Number.isInteger(entry.view) && entry.view >= 15 && entry.view <= 255 && entry.assetId === `city-picture-${entry.view}` && entry.role === 'game-city-picture' && entry.mime === 'image/png');
+      check(isCityPictureEntry(entry));
       check(entry.url === `/api/trial-asset?game=${encodeURIComponent(identity.gameId)}&revision=${identity.revision}&digest=${identity.sourceDigest}&asset=${entry.assetId}`);
       declared.push({ role: 'asset:' + entry.assetId, type: 'image/png', entry });
     }

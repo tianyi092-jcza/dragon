@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parsePublicationEnvironment } from './publication-config.mjs';
 import { openStorage } from './sqlite-port.mjs';
 import { createDiskBucket } from './disk-bucket.mjs';
+import {decodeChapterPackRows} from '../server/chapterpackrows.js';
 import { createRuntimeStager } from './runtime-stage.mjs';
 import { FrozenPublicationProducer } from '../server/publicationproducer.js';
 import { isGameId } from '../web/src/player/runtimecontract.js';
@@ -28,10 +29,12 @@ try {
     const snapshot = { identity: candidate, pack: rows('SELECT * FROM published_packs WHERE game_id=?', gameId)[0], chapters: rows('SELECT chapter_id,state_json FROM published_pack_chapters WHERE game_id=?', gameId), assets: rows('SELECT * FROM published_pack_assets WHERE game_id=?', gameId) };
     if (snapshot.pack?.revision !== candidate.draftRevision || snapshot.pack.source_digest !== candidate.sourceDigest) throw Error('pack identity mismatch');
     const stager = createRuntimeStager({ r2: createDiskBucket({ root: bucketRoot }), prefix, verifyStaticResources });
-    const staged = await stager.stage(candidate, snapshot, () => { current(); });
+    const batch=decodeChapterPackRows(snapshot.pack,snapshot.chapters,snapshot.assets);
+    if(batch)candidate.chapters=JSON.parse(rows('SELECT pin_json FROM published_games WHERE game_id=?',gameId)[0].pin_json).chapters;
+    const staged = batch ? await stager.stageChapters(candidate,batch.map(s=>({...s,identity:candidate})),()=>{current();}) : await stager.stage(candidate, snapshot, () => { current(); });
     storage.transactionSync(() => {
       current();
-      if (!rows('SELECT generation FROM content_distribution_events WHERE operation_id=?', releaseId).length) new FrozenPublicationProducer({ storage }).recordInTxn('publish', gameId, stager.verifyStaged(staged.ticket, candidate));
+      if (!rows('SELECT generation FROM content_distribution_events WHERE operation_id=?', releaseId).length) new FrozenPublicationProducer({ storage }).recordInTxn('publish', gameId, (batch?stager.verifyStagedChapters:stager.verifyStaged)(staged.ticket, candidate));
     });
     console.log('enqueued existing release; verify player registry after drain');
   }

@@ -19,6 +19,9 @@ import { createPinnedCopyLoader } from '../tools/editor_trusted_copy.mjs';
 import { FIXED_TEMPLATE_PROFILE, mapExtentOptionFor } from './copyprofile.js';
 import { GameSnapshotVerifier } from './snapshots.js';
 import { PrivateDrafts } from './drafts.js';
+import {prepareChapterCandidate} from './chapterworldcandidate.js';
+import {materializeChapterWorld} from './chapterworldsource.js';
+import {encodeChapterPackRows} from './chapterpackrows.js';
 import { GameCopyStore } from './gamecopy.js';
 import { SystemBaseMapStore } from './systembasemapstore.js';
 import { readInstalledEditorSource } from '../tools/editor_builtin_source.mjs';
@@ -185,6 +188,7 @@ export function createEditorApplication(PlatformBase, { runtimeStager, frozenPub
   // Trusted platform injection only, never an HTTP/env-selected capability.
   // Unconfigured legacy adapters do not claim R2 staging or visibility.
   if (runtimeStager !== undefined && (typeof runtimeStager?.stage !== 'function' || typeof runtimeStager?.verifyStaged !== 'function' || runtimeStager.verifyStaged.constructor?.name === 'AsyncFunction')) { throw new TypeError('runtime staging and synchronous proof ports required'); }
+  const chapterPublication=frozenPublication && typeof runtimeStager?.stageChapters==='function' && typeof runtimeStager?.verifyStagedChapters==='function' && runtimeStager.verifyStagedChapters.constructor?.name!=='AsyncFunction';
   const stageRuntime = runtimeStager?.stage.bind(runtimeStager);
   const verifyStaged = runtimeStager?.verifyStaged.bind(runtimeStager);
 return class EditorMetadata extends PlatformBase {
@@ -290,10 +294,7 @@ return class EditorMetadata extends PlatformBase {
       // 而不放寬 availableLibrary 的安裝／登記權限（install 另有 admin 守衛）。
       this.libraryBrowser = new InstalledSourceCatalog({ storage: ctx.storage, bucket: env.EDITOR_BLOBS, principal: hash => this.principal(hash), policy: libraryPolicy, readRole: ['admin', 'author'] });
       this.#bootstrapLibrary(env);
-      copies = this.adminCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: this.installedSources, games: this.games, blobs: this.blobs, leaseMs: 300000, gameLimit, createCopyLoader, captureBaseMap: () => this.systemBaseMap.capture(),
-        // 每次成功复制即覆盖一行系统基：用新游戏据点整体替换系统基 cities。
-        // 形状已在复制提交前预校验；此处抛错即 loud 失败供核查。
-        onCommitted: async (tokenHash, { cities }) => { this.systemBaseMap.replaceCities(tokenHash, cities); } });
+      copies = this.adminCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: this.installedSources, games: this.games, blobs: this.blobs, leaseMs: 300000, chapterWorlds:chapterPublication, gameLimit, createCopyLoader, captureBaseMap: () => this.systemBaseMap.capture() });
       const authorSource = new InstalledSourceCatalog({ storage: ctx.storage, bucket: env.EDITOR_BLOBS, principal: hash => this.principal(hash), policy, readRole: ['admin', 'author'] });
       this.readCopyMapAtlas = (tokenHash, path) => authorSource.readRole(tokenHash, path);
       this.loadBuiltinGeneralSource = async (tokenHash, gameId) => {
@@ -309,7 +310,7 @@ return class EditorMetadata extends PlatformBase {
       // （含據點），章節與武將庫為空（FIXED_TEMPLATE_PROFILE）；管理員「複製遊戲」
       // 才整套複製（地圖＋章節＋武將），走既有 /api/admin/copies 完整副本管線。
       // 兩種 profile 的歷史行仍各自按其 profile 讀取。
-      this.authorCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: authorSource, games: this.games, blobs: this.blobs, leaseMs: 300000, roles: ['admin', 'author'], profileRevision: FIXED_TEMPLATE_PROFILE, gameLimit, createCopyLoader, captureBaseMap: () => this.systemBaseMap.capture() });
+      this.authorCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: authorSource, games: this.games, blobs: this.blobs, leaseMs: 300000, roles: ['admin', 'author'], profileRevision: FIXED_TEMPLATE_PROFILE, chapterWorlds:chapterPublication, gameLimit, createCopyLoader, captureBaseMap: () => this.systemBaseMap.capture() });
       this.commandTargets = new HttpCommandTargets(ctx.storage, env.EDITOR_REQUEST_KEY);
       ctx.storage.transactionSync(() => this.sql.exec('CREATE TABLE IF NOT EXISTS copy_http_commands (actor TEXT NOT NULL, op_key TEXT NOT NULL, request_digest TEXT NOT NULL, auth_epoch INTEGER NOT NULL, PRIMARY KEY(actor,op_key))'));
       this.privateDrafts = new PrivateDrafts({ storage: ctx.storage, principal: hash => this.principal(hash), games: this.games, blobs: this.blobs, definition: () => this.installedSources.definition(), operationGuard: (actor, key) => this.contentKey(actor, key, 'draft'),
@@ -1118,10 +1119,18 @@ return class EditorMetadata extends PlatformBase {
     if (!gameCopyPath || method !== 'GET') { return null; }
     if (!this.gameCopies) { fail(503, 'COPY_NOT_CONFIGURED'); }
     const gameId = gameCopyPath[1], sub = gameCopyPath[2];
+    if (sub === 'chapter-world') {
+      const chapterId = url.searchParams.get('chapterId');
+      if ([...url.searchParams.keys()].join(',') !== 'chapterId' || !chapterId || chapterId.length > 256) fail(422,'COPY_QUERY');
+      const model = this.gameCopies.readChapterWorld(tokenHash, gameId, chapterId, { workspace:true });
+      this.touch(tokenHash, policy);
+      return response(model);
+    }
     if (sub === 'map-atlas') {
-      const { data } = this.gameCopies.read(tokenHash, gameId);
+      const chapter=url.searchParams.get('chapterId');
+      const data = chapter ? this.gameCopies.readChapterWorld(tokenHash,gameId,chapter) : this.gameCopies.readPublicWorld(tokenHash,gameId).data;
       const season = url.searchParams.get('season');
-      if ([...url.searchParams.keys()].join(',') !== 'season' || !['spring', 'summer', 'autumn', 'winter'].includes(season)) fail(422, 'COPY_QUERY');
+      if ([...url.searchParams.keys()].sort().join(',')!==(chapter?'chapterId,season':'season') || !['spring', 'summer', 'autumn', 'winter'].includes(season)) fail(422, 'COPY_QUERY');
       const descriptor = data.mapEditorAssets?.seasonAtlases?.[season];
       if (!descriptor) fail(409, 'COPY_MAP_ASSETS_UNAVAILABLE');
       if (!this.readCopyMapAtlas) fail(503, 'COPY_NOT_CONFIGURED');
@@ -1137,6 +1146,8 @@ return class EditorMetadata extends PlatformBase {
       return response(this.gameCopies.submission(tokenHash, gameId));
     }
     if (!sub) {
+      if(url.search==='?workspace=public') {this.touch(tokenHash,policy);return response(this.gameCopies.readPublicWorld(tokenHash,gameId));}
+      if(url.search==='?cityWorlds=1') { this.touch(tokenHash,policy);return response(this.gameCopies.readCityWorlds(tokenHash,gameId)); }
       if (url.search) { fail(422, 'COPY_QUERY'); }
       this.touch(tokenHash, policy);
       return response(this.gameCopies.read(tokenHash, gameId));
@@ -1151,14 +1162,31 @@ return class EditorMetadata extends PlatformBase {
     const gameId = gameCopyPath[1], sub = gameCopyPath[2];
     if (url.search) { fail(422, 'COPY_QUERY'); }
     if (!sub) {
+      if(Object.hasOwn(value,'publicDigest')) {
+        fields(value,['module','patch','publicDigest']);
+        if(typeof value.publicDigest!=='string' || !/^[a-f0-9]{64}$/.test(value.publicDigest))fail(422,'COPY_CHANGED');
+        this.touch(tokenHash,policy);return response(this.gameCopies.writeModule(tokenHash,gameId,value.module,value.patch,value.publicDigest));
+      }
       fields(value, ['module', 'patch']);
       this.touch(tokenHash, policy);
       return response(this.gameCopies.writeModule(tokenHash, gameId, value.module, value.patch));
     }
+    if (sub === 'chapter-world') {
+      fields(value, ['copyDigest','command']);
+      const { copyDigest, command } = value;
+      const shapes = { 'create-city':['city'], 'delete-city':['cityId'], 'rename-city':['cityId','name'], 'edit-city':['cityId','values'], 'map-edit':['edits'], create:['number','name','start'],copy:[],delete:[],'chapter-patch':['patch'],reset:['confirmed'], 'create-faction':['monarchIdx','cityId'], 'move-capital':['factionIdx','cityId'], 'disband-faction':['factionIdx','confirmed'], 'edit-faction':['factionIdx','opening','resources'] };
+      if (typeof copyDigest !== 'string' || !/^[0-9a-f]{64}$/.test(copyDigest) || !Object.hasOwn(shapes, command?.op)) fail(422,'COPY_CHAPTER_COMMAND');
+      fields(command,['op',...(command.op==='create'?[]:['chapterId']),...shapes[command.op]]);
+      if (command.op!=='create' && (typeof command.chapterId !== 'string' || !command.chapterId || command.chapterId.length > 256) ||
+          ('cityId' in command && (typeof command.cityId !== 'string' || !command.cityId || command.cityId.length > 256))) fail(422,'COPY_CHAPTER_COMMAND');
+      const receipt = this.gameCopies.changeChapterWorld(tokenHash, gameId, copyDigest, command);
+      this.touch(tokenHash, policy);
+      return response(receipt);
+    }
     if (sub === 'validate') {
       fields(value, []);
       this.touch(tokenHash, policy);
-      return response(this.gameCopies.validateWhole(tokenHash, gameId));
+      return response(this.gameCopies.validateWhole(tokenHash, gameId,chapterPublication));
     }
     if (sub === 'submission') {
       fields(value, ['ticket', 'description']);
@@ -1175,8 +1203,9 @@ return class EditorMetadata extends PlatformBase {
       // pack 身份的修订号取预检 nextVersion；真正的新鲜度与序号由 approveSlot 在事务内复核＋配发。
       fields(value, []);
       const preview = this.gameCopies.approvePreview(tokenHash, gameId);
-      const compiled = compileTrialSource(preview.data, bytes => createHash('sha256').update(bytes).digest('hex'), mapExtentOptionFor(preview.data.map));
-      const ticket = await this.playPacks.prepare(tokenHash, { game: preview.data, reference: { gameId, draftRevision: preview.nextVersion, sourceDigest: preview.copyDigest }, compiled });
+      const byChapter=preview.data.worldFormat==='chapter-world-1';
+      if(byChapter && !chapterPublication)fail(409,'COPY_CHAPTER_PUBLICATION_NOT_READY');
+      const reference={gameId,draftRevision:preview.nextVersion,sourceDigest:preview.copyDigest},sha=bytes=>createHash('sha256').update(bytes).digest('hex');
       const candidate = { gameId, releaseId: crypto.randomUUID(), ordinal: preview.nextVersion, draftRevision: preview.nextVersion, sourceDigest: preview.copyDigest };
       const assertCurrent = () => {
         if (this.principal(tokenHash).role !== 'admin') fail(403, 'ADMIN_REQUIRED');
@@ -1184,11 +1213,26 @@ return class EditorMetadata extends PlatformBase {
         const row = this.one('SELECT state,validation_digest FROM publish_slots WHERE game_id=?', gameId);
         if (row?.state !== 'submitted' || row.validation_digest !== candidate.sourceDigest) fail(409, 'VALIDATION_STALE');
       };
-      const staged = stageRuntime ? await stageRuntime(candidate, this.playPacks.snapshotPrepared(tokenHash, ticket), assertCurrent) : null;
+      let ticket,rows,staged;
+      if(byChapter){
+        candidate.chapters=[...preview.data.chapterOrder];
+        const snapshots=[], records={get:key=>this.one('SELECT world_json FROM chapter_world_records WHERE game_id=? AND digest=?',gameId,key)?.world_json};
+        for(const id of candidate.chapters){
+          assertCurrent();const game=materializeChapterWorld(preview.data,id,records);
+          snapshots.push(await prepareChapterCandidate(this.playPacks,tokenHash,game,reference,sha));
+        }
+        rows=encodeChapterPackRows(candidate.chapters,snapshots);
+        staged=await runtimeStager.stageChapters(candidate,snapshots,assertCurrent);
+      }else{
+        const compiled=compileTrialSource(preview.data,sha,mapExtentOptionFor(preview.data.map));
+        ticket=await this.playPacks.prepare(tokenHash,{game:preview.data,reference,compiled});
+        staged=stageRuntime ? await stageRuntime(candidate,this.playPacks.snapshotPrepared(tokenHash,ticket),assertCurrent) : null;
+      }
       this.touch(tokenHash, policy);
       const approved = this.gameCopies.approveSlot(tokenHash, gameId, issued => {
-        if (stageRuntime && (!staged?.runtime || verifyStaged(staged.ticket, candidate) !== staged.runtime)) fail(503, 'PUBLISH_STAGE_PROOF');
-        this.playPacks.installPreparedInTxn(tokenHash, ticket);
+        if (stageRuntime && (!staged?.runtime || (byChapter ? runtimeStager.verifyStagedChapters(staged.ticket,candidate) : verifyStaged(staged.ticket, candidate)) !== staged.runtime)) fail(503, 'PUBLISH_STAGE_PROOF');
+        if(byChapter)this.playPacks.installChapterRowsInTxn(tokenHash,reference,rows);
+        else this.playPacks.installPreparedInTxn(tokenHash, ticket);
         if (this.#recordPublication('publish', gameId, staged?.runtime)) return;
         this.distribution.enqueueInTxn({ gameId, releaseId: issued.releaseId, ordinal: issued.ordinal });
         const owner = this.one('SELECT u.account FROM users u JOIN content_games g ON g.owner_id=u.id WHERE g.game_id=?', gameId);
@@ -1727,7 +1771,7 @@ return class EditorMetadata extends PlatformBase {
     const trialPath = /^\/api\/trials\/([a-f0-9-]{36})(?:\/(status|end|pack))?$/.exec(path);
     const trialAssetPath = /^\/api\/trials\/([a-f0-9-]{36})\/assets\/([A-Za-z0-9]{1,32})$/.exec(path);
     const draftPath = /^\/api\/games\/([a-f0-9-]{36}|wolong-builtin)\/draft(?:\/(save|minimap|map-window|map-layer-window|map-scene|map-atlas|decoration-selection|chapter-references|operations\/([A-Za-z0-9_-]{16,128})))?$/.exec(path);
-    const gameCopyPath = /^\/api\/games\/([a-f0-9-]{36})\/copy(?:\/(validate|submission|ensure|reject|approve|import-generals|map-atlas))?$/.exec(path);
+    const gameCopyPath = /^\/api\/games\/([a-f0-9-]{36})\/copy(?:\/(validate|submission|ensure|reject|approve|import-generals|map-atlas|chapter-world))?$/.exec(path);
     const releasesPath = /^\/api\/games\/([a-f0-9-]{36}|wolong-builtin)\/releases$/.exec(path);
     // 發布歷史（game_releases 日誌）與上面 content_releases 的 /releases 是兩件事：
     // 前者是「上架歷史」（admin 唯讀、A 路線之後才有），後者是內容修訂清單。

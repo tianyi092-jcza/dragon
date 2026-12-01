@@ -1,6 +1,6 @@
 // Browser transport only: no storage, engine state, automatic re-admission or
 // resource cache. A capability stays in this closure, never in a URL or DTO.
-import { ASSET_TYPES, MAX_METADATA_BYTES, MAX_RESOURCE_BYTES, isGameId, isId, isChapterId, isOrdinal, isDigest, parseJSON, sha256, validateIdentity } from './runtimecontract.js';
+import { ASSET_TYPES, isCityPictureId, MAX_METADATA_BYTES, MAX_RESOURCE_BYTES, isGameId, isId, isChapterId, isOrdinal, isDigest, parseJSON, sha256, validateIdentity } from './runtimecontract.js';
 const jsonType = value => value === 'application/json' || value === 'application/json; charset=utf-8';
 const errors = new Set(['GAME_DELETED', 'GAME_NOT_LISTED', 'RELEASE_CHANGED', 'REGISTRY_CHANGED', 'CHAPTER_REQUIRED', 'ADMISSION_INVALID', 'ADMISSION_NOT_CONFIGURED', 'REGISTRY_EMPTY', 'REGISTRY_MISSING', 'REGISTRY_CORRUPT', 'RUNTIME_UNAVAILABLE', 'RUNTIME_CORRUPT', 'GAME_STATE_UNAVAILABLE', 'READER_UNAVAILABLE', 'FILE_FORBIDDEN', 'RELEASE_UNRECOGNIZED', 'RELEASE_HISTORY_UNAVAILABLE']);
 export class PlayerReaderError extends Error {
@@ -122,26 +122,29 @@ export function createPlayerReader({ origin, fetch: transport = globalThis.fetch
   }
   // Read-only recognition of an exact formal release. This is neither an old
   // admission capability nor a validity/deletion certificate for a local save.
-  async function release({ gameId, releaseId, ordinal }) {
+  async function release({ gameId, releaseId, ordinal, chapterId }) {
     if (!isGameId(gameId) || !isGameId(releaseId) || !isOrdinal(ordinal)) throw new TypeError('game UUID, release UUID and formal ordinal required');
-    const value = await json('/play-api/v1/releases', { game: gameId, release: releaseId, ordinal });
+    if (chapterId !== undefined && !isChapterId(chapterId, gameId)) throw new TypeError('invalid chapter');
+    const value = await json('/play-api/v1/releases', { game: gameId, release: releaseId, ordinal, ...(chapterId === undefined ? {} : {chapter:chapterId}) });
     const saved = entry(value?.saved), current = entry(value?.current);
     check(saved.gameId === gameId && saved.releaseId === releaseId && saved.ordinal === ordinal &&
       current.gameId === gameId && isGameId(current.releaseId) && isDigest(value.saved.manifestDigest));
+    check(chapterId === undefined || value.saved.chapterId === chapterId && saved.chapters.includes(chapterId));
     const before = BigInt(saved.ordinal.slice(2)), now = BigInt(current.ordinal.slice(2));
     check(before <= now);
     if (before === now) {
       check(['releaseId', 'revision', 'sourceDigest', 'name', 'publishedAt'].every(key => saved[key] === current[key]) &&
         JSON.stringify(saved.chapters) === JSON.stringify(current.chapters));
     } else check(saved.releaseId !== current.releaseId);
-    return Object.freeze({ saved: Object.freeze({ ...saved, manifestDigest: value.saved.manifestDigest }), current });
+    return Object.freeze({ saved: Object.freeze({ ...saved, ...(chapterId === undefined ? {} : {chapterId}), manifestDigest: value.saved.manifestDigest }), current });
   }
   async function admit({ gameId, ordinal, chapterId }) {
     if (!isGameId(gameId) || !isOrdinal(ordinal) || !isChapterId(chapterId, gameId)) throw new TypeError('current game, ordinal and chapter required');
     const value = await json('/play-api/v1/admissions', { game: gameId, ordinal, chapter: chapterId });
     const selected = entry(value);
     check(selected.gameId === gameId && selected.ordinal === ordinal && value.chapterId === chapterId && selected.chapters.includes(chapterId) && isDigest(value.manifestDigest) && value.fileEndpoint === '/play-api/v1/file' && typeof value.ticket === 'string' && /^[A-Za-z0-9_.-]{1,4096}$/.test(value.ticket));
-    const identity = Object.freeze({ ...selected, chapterId, manifestDigest: value.manifestDigest });
+    check(value.manifestScope === undefined || value.manifestScope === 'chapter');
+    const identity = Object.freeze({ ...selected, chapterId, ...(value.manifestScope ? {manifestScope:value.manifestScope} : {}), manifestDigest: value.manifestDigest });
     let token = value.ticket, state = 'active';
     function current() {
       if (state === 'deleted') fail('GAME_DELETED', 410);
@@ -160,7 +163,7 @@ export function createPlayerReader({ origin, fetch: transport = globalThis.fetch
     }
     async function read(role) {
       const asset = typeof role === 'string' && role.startsWith('asset:') ? role.slice(6) : null;
-      if (role !== 'manifest' && role !== `chapter:${chapterId}` && !(asset && (Object.hasOwn(ASSET_TYPES, asset) || /^p?[0-9]{1,6}$/.test(asset)))) throw new TypeError('admitted resource role required');
+      if (role !== 'manifest' && role !== `chapter:${chapterId}` && !(asset && (Object.hasOwn(ASSET_TYPES, asset) || isCityPictureId(asset) || /^p?[0-9]{1,6}$/.test(asset)))) throw new TypeError('admitted resource role required');
       return observe(async () => {
         const result = await request('/play-api/v1/file', { role }, token, role === 'manifest' ? MAX_METADATA_BYTES : MAX_RESOURCE_BYTES, current);
         const type = asset ? ASSET_TYPES[asset] ?? 'image/png' : 'application/json';

@@ -263,6 +263,16 @@ export class PublishedPacks {
     this.#prepared.delete(ticket);
     return manifest;
   }
+  // Called only in the approval transaction, after the staged chapter-root proof is checked.
+  installChapterRowsInTxn(tokenHash,reference,rows) {
+    if(this.#actor(tokenHash).role!=='admin')fail(403,'ADMIN_REQUIRED');
+    const {gameId,draftRevision,sourceDigest}=reference;
+    this.#sql.exec('INSERT OR REPLACE INTO published_packs VALUES(?,?,?,?,?)',gameId,draftRevision,sourceDigest,rows.manifest_json,new Date().toISOString());
+    this.#sql.exec('DELETE FROM published_pack_chapters WHERE game_id=?',gameId);
+    this.#sql.exec('DELETE FROM published_pack_assets WHERE game_id=?',gameId);
+    for(const c of rows.chapters)this.#sql.exec('INSERT INTO published_pack_chapters VALUES(?,?,?)',gameId,c.chapter_id,c.state_json);
+    for(const a of rows.assets)this.#sql.exec('INSERT INTO published_pack_assets VALUES(?,?,?,?,?)',gameId,a.asset_id,a.sha256,a.byte_length,a.bytes);
+  }
   // Standalone port helper. The actual publish route uses the ambient installer
   // inside its larger atomic commit, never this independent transaction.
   async buildAndStore(tokenHash, input) {

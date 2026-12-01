@@ -1,10 +1,10 @@
 // Freeze a role allowlist alongside a committed pack. Old indexes/bytes are
 // never overwritten or pruned on update/unlist (user decision A).
 import { createHash } from 'node:crypto';
-import { ASSET_TYPES, MAX_METADATA_BYTES, parseJSON, requireValue, runtimeBase, validateIndex } from '../reader/runtimecontract.js';
+import { ASSET_TYPES, isCityPictureEntry, MAX_METADATA_BYTES, parseJSON, requireValue, runtimeBase, validateIndex } from '../reader/runtimecontract.js';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
-export function buildRuntimeIndex(pin, release, pack, chapters, assets) {
+export function buildRuntimeIndex(pin, release, pack, chapters, assets, scopedChapter = null) {
   const identity = { gameId: pin.gameId, releaseId: release?.release_id, ordinal: pin.ordinal, revision: pin.revision, sourceDigest: pin.sourceDigest };
   const base = runtimeBase(identity);
   requireValue(release.game_id === pin.gameId && release.ordinal === pin.ordinal && release.draft_revision === pin.revision && release.source_digest === pin.sourceDigest);
@@ -22,21 +22,25 @@ export function buildRuntimeIndex(pin, release, pack, chapters, assets) {
     resources[role] = ref;
     files.push({ key, bytes, contentType });
   };
-  add('manifest', `${base}manifest.json`, manifestBytes, 'application/json');
+  add('manifest', scopedChapter === null ? `${base}manifest.json` : `${base}manifests/${scopedChapter}.json`, manifestBytes, 'application/json');
   requireValue(chapters.length === pin.chapters.length);
   for (const row of chapters) {
     requireValue(pin.chapters.includes(row.chapter_id));
     add(`chapter:${row.chapter_id}`, `${base}chapters/${row.chapter_id}.json`, Buffer.from(row.state_json), 'application/json');
   }
   requireValue(Array.isArray(manifest.assets) && Array.isArray(manifest.minimapAssets) && Array.isArray(manifest.portraits));
-  const declared = [...manifest.assets, ...manifest.minimapAssets];
+  const pictures = manifest.cityPictures === undefined ? [] : manifest.cityPictures;
+  requireValue(Array.isArray(pictures) && pictures.every(isCityPictureEntry));
+  const fixed = [...manifest.assets, ...manifest.minimapAssets];
+  requireValue(fixed.every(entry => Object.hasOwn(ASSET_TYPES, entry.assetId)));
+  const declared = [...fixed, ...pictures];
   requireValue(declared.length === assets.length && new Set(declared.map(entry => entry.assetId)).size === declared.length);
   for (const row of assets) {
     const entry = declared.find(item => item.assetId === row.asset_id);
     const bytes = Buffer.from(row.bytes);
-    requireValue(entry && Object.hasOwn(ASSET_TYPES, row.asset_id) && sha(bytes) === row.sha256 && bytes.length === row.byte_length && row.sha256 === entry.sha256 && row.byte_length === entry.byteLength, 'asset corrupt');
+    requireValue(entry && sha(bytes) === row.sha256 && bytes.length === row.byte_length && row.sha256 === entry.sha256 && row.byte_length === entry.byteLength, 'asset corrupt');
     requireValue(entry.url === `/api/trial-asset?game=${encodeURIComponent(pin.gameId)}&revision=${pin.revision}&digest=${pin.sourceDigest}&asset=${row.asset_id}`);
-    add(`asset:${row.asset_id}`, `${base}${row.sha256}`, bytes, ASSET_TYPES[row.asset_id]);
+    add(`asset:${row.asset_id}`, `${base}${row.sha256}`, bytes, ASSET_TYPES[row.asset_id] ?? 'image/png');
   }
   for (const entry of manifest.portraits) {
     const role = `asset:${entry.assetId}`;
@@ -73,10 +77,10 @@ export function buildRuntimeIndex(pin, release, pack, chapters, assets) {
       capital: state.cities?.[faction.capital]?.name ?? '－－－',
     })),
   })) : undefined;
-  const index = validateIndex({ version: 1, ...identity, chapters: [...pin.chapters], ...(chapterIndex === undefined ? {} : { chapterIndex }), resources: canonicalResources });
+  const index = validateIndex({ version: 1, ...identity, chapters: [...pin.chapters], ...(chapterIndex === undefined ? {} : { chapterIndex }), resources: canonicalResources }, scopedChapter);
   const bytes = Buffer.from(JSON.stringify(index)), digest = sha(bytes);
   requireValue(bytes.length <= MAX_METADATA_BYTES);
   const reference = { key: `${base}runtime-${digest}.json`, sha256: digest, byteLength: bytes.length };
   files.push({ key: reference.key, bytes, contentType: 'application/json' });
-  return { reference, files, dependencies };
+  return { reference, files, dependencies, chapterIndex };
 }

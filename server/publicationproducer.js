@@ -3,6 +3,8 @@
 // queued operation from mutable SQL. No physical-delete completion capability.
 import { randomUUID } from 'node:crypto';
 import { FrozenDistributionLedger } from './distributionledger.js';
+import {decodeChapterPackRows} from './chapterpackrows.js';
+import {buildChapterRuntimeCandidate} from '../vps/chapter-runtime-candidate.mjs';
 import { buildRuntimeIndex } from '../vps/runtime-index.mjs';
 import { projectPublicationCatalog, validatePublicationCatalog } from './publicationcatalog.js';
 import { isGameId, sameIdentity, validateRuntimeReference, parseJSON } from '../reader/runtimecontract.js';
@@ -132,7 +134,11 @@ export class FrozenPublicationProducer {
     const chapters = this.#sql.exec('SELECT chapter_id,state_json FROM published_pack_chapters WHERE game_id=?', gameId).toArray();
     const assets = this.#sql.exec('SELECT asset_id,sha256,byte_length,bytes FROM published_pack_assets WHERE game_id=?', gameId).toArray();
     check(pack !== undefined && chapters.length === pin.chapters.length && assets.length > 0);
-    try { return buildRuntimeIndex({ gameId, releaseId: release.release_id, ordinal: pin.ordinal, revision: pin.revision, sourceDigest: pin.sourceDigest, chapters: [...pin.chapters] }, release, pack, chapters, assets).reference; }
+    try {
+      const identity={gameId,releaseId:release.release_id,ordinal:pin.ordinal,revision:pin.revision,sourceDigest:pin.sourceDigest,chapters:[...pin.chapters]};
+      const batch=decodeChapterPackRows(pack,chapters,assets);
+      return (batch ? buildChapterRuntimeCandidate(identity,release,batch) : buildRuntimeIndex(identity,release,pack,chapters,assets)).reference;
+    }
     catch { return fail(503, 'DISTRIBUTION_AUTHORITY_CORRUPT'); }
   }
   // 首次上架代次由帳本事件重建（listing 使遊戲在架、restriction／delete-fence 下架）：

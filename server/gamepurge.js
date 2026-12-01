@@ -26,6 +26,7 @@ const TABLES = Object.freeze([
   'copy_objects',
   'copy_origins',
   // T1–T8 副本单套三表：与 game_copies 同生命周期，物理删除必须一并清零。
+  'chapter_world_records',
   'game_copies',
   'publish_slots',
   'copy_validations',

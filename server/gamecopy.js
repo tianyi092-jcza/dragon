@@ -3,6 +3,9 @@
 // 单写者：新覆盖旧，不做 CAS；鉴权/epoch 不可省；30 分钟节流按 game 计。
 import { createHash, randomUUID } from 'node:crypto';
 import { validateGameSource, chapterReferenceReport, chapterCapitalGaps, addBlankChapter, copyChapterInGame, deleteChapter, renameChapter, setChapterLabels, setChapterPlayerOpening, setChapterDiplomacy, setChapterStart, admitChapterCity, backfillDefinitionTroopCaps, backfillRowBattlefields, editChapterCity, editChapterCityNative, setChapterCityOwner, setChapterCapital, setChapterGeneralArrival, setChapterGeneralOwner, createChapterFaction, setFactionDiplomat, setCityGovernor, renameGeneral, changeChapterMonarch, setChapterStrategist, retireChapterFaction } from '../web/src/content/authoring/gamesource.js';
+import { convertSharedChapterWorlds, encodeChapterWorld, materializeChapterWorld, worldFields } from './chapterworldsource.js';
+import { compactChapterCity } from './chaptercitydelete.js';
+import { blankChapterPeopleAndDate } from '../web/src/content/authoring/chaptermaterialize.js';
 import { setGeneralPortrait } from '../web/src/editor/generalportrait.js';
 import { checkGameName } from '../web/src/content/authoring/gamesource.js';
 import { bumpOrdinal } from './releases.js';
@@ -680,6 +683,7 @@ export class GameCopyStore {
     this.#storage = storage; this.#sql = storage.sql; this.#principal = principal; this.#games = games;
     bindCityPictureStorage(storage);
     storage.transactionSync(() => {
+      this.#sql.exec('CREATE TABLE IF NOT EXISTS chapter_world_records (game_id TEXT NOT NULL, digest TEXT NOT NULL, world_json TEXT NOT NULL, PRIMARY KEY(game_id,digest))');
       this.#sql.exec('CREATE TABLE IF NOT EXISTS game_copies (game_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, data_json TEXT NOT NULL, copy_digest TEXT NOT NULL, updated_at TEXT NOT NULL)');
       this.#sql.exec("CREATE TABLE IF NOT EXISTS publish_slots (game_id TEXT PRIMARY KEY, ticket TEXT, description TEXT, validation_digest TEXT, state TEXT NOT NULL CHECK(state IN ('empty','ready','submitted','approved')), submitted_at TEXT, validated_at TEXT)");
       this.#sql.exec("CREATE TABLE IF NOT EXISTS copy_validations (game_id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('passed','failed')), copy_digest TEXT NOT NULL, problems_json TEXT NOT NULL, ticket TEXT, checked_at TEXT NOT NULL)");
@@ -740,8 +744,220 @@ export class GameCopyStore {
     if (sha(row.data_json) !== row.copy_digest) fail(503, 'COPY_CORRUPT');
     return Object.freeze({ gameId, copyDigest: row.copy_digest, updatedAt: row.updated_at, data });
   }
+  // Staging checks this around every bucket operation. Do not parse the multi-MiB source here.
+  assertCopyDigest(tokenHash, gameId, expectedDigest) {
+    this.#owned(tokenHash, gameId);
+    const row = this.#one('SELECT copy_digest FROM game_copies WHERE game_id=?', gameId);
+    if (!row || row.copy_digest !== expectedDigest) fail(409,'COPY_CHANGED');
+  }
+  // Server-only CW2 commands. No conversion-on-read and no HTTP migration endpoint.
+  changeChapterWorld(tokenHash, gameId, expectedDigest, command) {
+    return this.#storage.transactionSync(() => {
+      const { actor } = this.#owned(tokenHash, gameId);
+      const { data, copyDigest } = this.read(tokenHash, gameId);
+      if (copyDigest !== expectedDigest) fail(409, 'COPY_CHANGED');
+      let next = data, record, issuedCityId, id = command.chapterId;
+      if (command.op === 'convert') {
+        const { manifest, records } = convertSharedChapterWorlds(data);
+        next = manifest;
+        record = { digest: manifest.publicWorldDigest, text: records.get(manifest.publicWorldDigest) };
+      } else {
+        if (data.worldFormat !== 'chapter-world-1') fail(422, 'COPY_WORLD_FORMAT');
+        if (command.op !== 'create' && !data.chapterOrder.includes(id)) fail(404, 'COPY_CHAPTER_NOT_FOUND');
+        const key = ['create','reset'].includes(command.op) ? data.publicWorldDigest : data.chapters[id]?.worldDigest;
+        const text = this.#one('SELECT world_json FROM chapter_world_records WHERE game_id=? AND digest=?', gameId, key ?? '')?.world_json;
+        if (!text || sha(text) !== key) fail(422, 'COPY_CHAPTER_WORLD');
+        if (command.op === 'copy') id = copyChapterInGame(next, id, { chapterId: `${data.gameId}#chapter-${randomUUID()}` });
+        else if (command.op === 'delete') deleteChapter(next, id);
+        else if (command.op === 'create' || command.op === 'reset') {
+          const old = command.op === 'reset' ? data.chapters[id] : null;
+          if (old && command.confirmed !== true) fail(422,'COPY_RESET_CONFIRM');
+          const world = JSON.parse(text), scope = { ...data, ...world, chapterOrder:data.chapterOrder.filter(ch=>!old || ch!==id), chapters:{...data.chapters} };
+          if(old) delete scope.chapters[id];
+          const options = old ? {chapterId:id,number:old.number,name:old.name,start:old.state.start} : { chapterId: `${data.gameId}#chapter-${randomUUID()}`, number: command.number, name: command.name, start: command.start };
+          if (typeof options.number !== 'string' || !options.start) fail(422, 'COPY_CHAPTER');
+          const cell = world.map.format === 'cell-map-1';
+          id = addBlankChapter(scope, cell ? { ...options, start: undefined } : options);
+          const chapter = scope.chapters[id];
+          if (cell) {
+            Object.assign(chapter.state, blankChapterPeopleAndDate(options.start));
+            const one = { ...scope, chapterOrder: [id] };
+            const bound = new Set(world.map.placements.map(place => place.cityId));
+            for (const city of Object.values(world.cities).filter(c => bound.has(c.cityId)).sort((a,b) => a.runtimeSlot - b.runtimeSlot))
+              admitChapterCity(one, city.cityId, city.troops_cap, city.battleMapId, world.map.bounds);
+            refreshChapterNeighbours(one);
+          }
+          if (old) {
+            chapter.state.generals = old.state.generals.map(g => ({...g, attr:g.attr & ~0x40, is_monarch:false,
+              faction:null,join_faction:null,status:0,captive_flag:255,assignment_budget:0,...(Object.hasOwn(g,'origFaction') ? {origFaction:null} : {})}));
+            for (const field of ['weatherCloudBounds','weatherClouds']) if (Object.hasOwn(old.state,field)) chapter.state[field]=old.state[field];
+            Object.assign(chapter.state,{player_faction:null,n_factions:0,legions:[]});
+            chapter.nextFactionNumber=old.nextFactionNumber;
+            if (old.sourceChapterId !== undefined) chapter.sourceChapterId=old.sourceChapterId;
+          } else data.chapterOrder.push(id);
+          data.chapters[id]=chapter;
+          chapter.worldDigest = key;
+        } else if(command.op==='chapter-patch') {
+          const one=materializeChapterWorld(data,id,new Map([[key,text]]));
+          const patch=command.patch;
+          if(!patch || !Object.keys(patch).length || Object.keys(patch).some(k=>!['edits','resources','rename','setStart'].includes(k))) fail(422,'COPY_CHAPTER_COMMAND');
+          if(patch.edits && (!Array.isArray(patch.edits) || patch.edits.some(e=>e?.chapterId!==id || ['set-capital','create-faction','remove-monarch','disband-faction','rename-general','portrait'].includes(e.op)))) fail(422,'COPY_CHAPTER_COMMAND');
+          for(const k of ['resources','rename','setStart']) if(patch[k] && Object.keys(patch[k]).some(key=>key!==id)) fail(422,'COPY_CHAPTER_COMMAND');
+          const checked=checkModule('chapters',patch,one,gameId);
+          data.chapters[id]={...applyModule(one,'chapters',checked).chapters[id],worldDigest:key};
+        } else if (['create-faction','move-capital','disband-faction','edit-faction'].includes(command.op)) {
+          const one=materializeChapterWorld(data,id,new Map([[key,text]]));
+          const state=one.chapters[id].state;
+          let edits;
+          if (command.op==='create-faction' || command.op==='move-capital') {
+            const slot=one.cities[command.cityId]?.runtimeSlot, row=state.cities.find(c=>c.idx===slot);
+            if (!row || !one.map.placements.some(p=>p.cityId===command.cityId)) fail(422,'COPY_CAPITAL_UNBOUND');
+            if (command.op==='create-faction' ? row.faction!==null : row.faction!==command.factionIdx) fail(422,'COPY_CAPITAL_OWNER');
+            edits=command.op==='create-faction' ? [{op:'create-faction',monarchIdx:command.monarchIdx,cityIdx:slot}] : [{op:'set-capital',factionIdx:command.factionIdx,cityIdx:slot}];
+          } else if(command.op==='edit-faction') {
+            if(!command.resources || typeof command.resources!=='object' || Array.isArray(command.resources)) fail(422,'COPY_CHAPTER');
+            edits=[...(Object.keys(command.resources).length?[{op:'resources-people',factionIdx:command.factionIdx,values:command.resources}]:[]),...(command.opening!==null?[{op:'player-opening',factionIdx:command.factionIdx,values:command.opening}]:[])];
+          }
+          else {
+            if(command.confirmed!==true)fail(422,'COPY_CHAPTER');
+            const faction=state.factions.find(f=>f.idx===command.factionIdx && !f.retired);
+            if(!faction)fail(422,'COPY_CHAPTER');
+            // Author removal: clear the ordinary offices on the detached chapter first.
+            // Unresolved legion/captive/event references are still rejected by retirement.
+            for(const city of state.cities) if(city.faction===faction.idx && city.governor!=null)setCityGovernor(one,id,city.idx,null);
+            if(faction.diplomat_idx!=null){
+              const officer=state.generals.find(g=>g.idx===faction.diplomat_idx);
+              if(officer?.faction===faction.idx && officer.status===3){officer.status=0;officer.assignment_budget=0;}
+              setFactionDiplomat(one,id,faction.idx,null);
+            }
+            edits=[{op:'disband-faction',factionIdx:command.factionIdx,confirm:true}];
+          }
+          const checked=checkModule('chapters',{edits:edits.map(e=>({...e,chapterId:id}))},one,gameId);
+          data.chapters[id]={...applyModule(one,'chapters',checked).chapters[id],worldDigest:key};
+        } else if (command.op === 'paint' || command.op === 'map-edit') {
+          const one = materializeChapterWorld(data, id, new Map([[key,text]]));
+          const checked = checkModule('map', { edits: command.edits }, one, gameId);
+          if (command.op === 'paint' && (one.map.format !== 'cell-map-1' || checked.edits.some(edit => edit.op !== 'cell-paint') || cellEditsTouchNetwork(one.map, checked.edits)))
+            fail(422, 'COPY_CHAPTER_DECORATION_ONLY');
+          const edited = applyModule(one, 'map', checked);
+          const placed = new Set(edited.map.placements.map(p => p.cityId));
+          for (const faction of one.chapters[id].state.factions) {
+            if (faction.retired === true || faction.capital == null) continue;
+            const capital = Object.values(one.cities).find(city => city.runtimeSlot === faction.capital);
+            if (!capital || !placed.has(capital.cityId)) fail(422, 'COPY_CITY_CAPITAL', '首都必須保留地圖綁定，請先遷都或解散勢力。');
+          }
+          record = encodeChapterWorld(Object.fromEntries(worldFields.filter(k => Object.hasOwn(edited,k)).map(k => [k,edited[k]])));
+          data.chapters[id] = { ...edited.chapters[id], worldDigest: record.digest };
+        } else if (command.op === 'create-city' || command.op === 'delete-city') {
+          const world = JSON.parse(text), chapter = data.chapters[id];
+          if (command.op === 'create-city') {
+            const city = createStrongholdDefinition(world.cities, command.city);
+            const slots = new Set(Object.values(world.cities).map(c => c.runtimeSlot));
+            let slot = 0; while (slots.has(slot)) slot++;
+            city.runtimeSlot = slot;
+            issuedCityId = city.cityId;
+            world.cities[issuedCityId] = city;
+          } else {
+            const city = world.cities[command.cityId];
+            if (!city || city.cityId !== command.cityId) fail(422,'COPY_CITY');
+            if (chapter.state.factions.some(f => f.retired !== true && f.capital === city.runtimeSlot)) fail(422,'COPY_CITY_CAPITAL','請先遷都或解散勢力。');
+            if (world.map.placements.some(p => p.cityId === city.cityId)) fail(422,'COPY_CITY_PLACED','請先至章節地圖解除綁定。');
+            if (world.map.roads.some(r => r.fromCityId === city.cityId || r.toCityId === city.cityId)) fail(422,'COPY_CITY_ROADED');
+            if (chapter.state.cities.some(c => c.idx === city.runtimeSlot)) compactChapterCity(chapter,world,city.cityId);
+            else {
+              delete world.cities[city.cityId];
+              if (chapter.cities) delete chapter.cities[city.cityId];
+            }
+          }
+          record = encodeChapterWorld(world);
+          chapter.worldDigest = record.digest;
+        } else if (command.op === 'edit-city') {
+          const world=JSON.parse(text), target=command.cityId, city=world.cities[target], values=command.values;
+          if(!city || city.cityId!==target || !values || typeof values!=='object' || Array.isArray(values) || !Object.keys(values).length)fail(422,'COPY_CITY');
+          const patch={}, numbers={};
+          for(const [key,v] of Object.entries(values)) {
+            const op={name:'rename',region:'region',battleMapId:'battlefield',troops_cap:'troopcap'}[key];
+            if(typeof op==='string')patch[op]={[target]:v};
+            else if(Object.hasOwn(CITY_NUMBER_LIMITS,key)) numbers[key]=v;
+            else if(key!=='faction')fail(422,'COPY_CITY');
+          }
+          if(Object.keys(numbers).length)patch.numbers={[target]:numbers};
+          if(Object.keys(patch).length) applyModule(world,'cities',checkModule('cities',patch,world,gameId));
+          const chapter=data.chapters[id], state=chapter.state,row=state.cities.find(c=>c.idx===city.runtimeSlot);
+          if(row) {
+            for(const k of ['name','max_prod','prod','growth','defence','troops','troops_cap','type','battleMapId','view']) if(Object.hasOwn(values,k)) {
+              if(k==='view' && city.view==null) delete row.view; else row[k]=city[k];
+            }
+            if(('prod' in values || 'max_prod' in values) && row.prod>row.max_prod || ('troops' in values || 'troops_cap' in values) && row.troops>row.troops_cap)fail(422,'COPY_CITY','生產或城兵不可超過上限。');
+            const sync=raw=>{
+              const b=Buffer.from(raw,'hex');
+              if('max_prod' in values)b.writeUInt16LE(row.max_prod,12);
+              if('prod' in values)b.writeUInt16LE(row.prod,14);
+              for(const [k,at] of [['growth',16],['defence',17],['troops_cap',18],['troops',19]])if(k in values)b[at]=row[k];
+              if('type' in values)b[22]=(b[22]&240)|row.type;
+              if('view' in values && row.view!=null && row.view<16)b[22]=(b[22]&15)|(row.view<<4);
+              return b.toString('hex');
+            };
+            if(row.raw)row.raw=sync(row.raw);
+            if(state.nativeCityRecordRaw?.[row.idx])state.nativeCityRecordRaw[row.idx]=sync(state.nativeCityRecordRaw[row.idx]);
+          }
+          if(Object.hasOwn(values,'faction')) {
+            if(!row || state.factions.some(f=>!f.retired && f.capital===row.idx && f.idx!==values.faction))fail(422,'COPY_CITY_CAPITAL');
+            const one={...data,...world,chapterOrder:[id]};
+            const checked=checkModule('chapters',{edits:[{op:'city-faction',chapterId:id,cityIdx:row.idx,factionId:values.faction}]},one,gameId);
+            data.chapters[id]=applyModule(one,'chapters',checked).chapters[id];
+          }
+          record=encodeChapterWorld(world);data.chapters[id].worldDigest=record.digest;
+        } else if (command.op === 'rename-city') {
+          const world = JSON.parse(text), city = world.cities[command.cityId];
+          if (!city || city.cityId !== command.cityId) fail(422, 'COPY_CITY');
+          city.name = checkModule('cities', { rename: { [city.cityId]: command.name } }, world, gameId)[`rename:${city.cityId}`];
+          const row = data.chapters[id].state.cities.find(entry => entry.idx === city.runtimeSlot);
+          if (row) row.name = city.name;
+          record = encodeChapterWorld(world);
+          data.chapters[id].worldDigest = record.digest;
+        } else fail(422, 'COPY_CHAPTER_COMMAND');
+      }
+      if (record) this.#sql.exec('INSERT OR IGNORE INTO chapter_world_records VALUES(?,?,?)', gameId, record.digest, record.text);
+      const keep = new Set([next.publicWorldDigest, ...Object.values(next.chapters).map(chapter => chapter.worldDigest)]);
+      for (const row of this.#sql.exec('SELECT digest FROM chapter_world_records WHERE game_id=?', gameId).toArray())
+        if (!keep.has(row.digest)) this.#sql.exec('DELETE FROM chapter_world_records WHERE game_id=? AND digest=?', gameId, row.digest);
+      return { ...this.#writeData(tokenHash, gameId, actor, next), chapterId: id, ...(issuedCityId ? {issuedCityId} : {}) };
+    });
+  }
+  readPublicWorld(tokenHash,gameId) {
+    const saved=this.read(tokenHash,gameId), manifest=saved.data;
+    if(manifest.worldFormat!=='chapter-world-1')return saved;
+    const key=manifest.publicWorldDigest,text=this.#one('SELECT world_json FROM chapter_world_records WHERE game_id=? AND digest=?',gameId,key)?.world_json;
+    if(!text || sha(text)!==key) fail(422,'COPY_CHAPTER_WORLD');
+    return {...saved,data:{gameId,...JSON.parse(text),chapterOrder:[],chapters:{}} ,scope:'public'};
+  }
+  readCityWorlds(tokenHash,gameId) {
+    const {data,copyDigest}=this.read(tokenHash,gameId);
+    if (data.worldFormat!=='chapter-world-1') fail(409,'COPY_WORLD_FORMAT');
+    const keys=new Set([data.publicWorldDigest,...data.chapterOrder.map(id=>data.chapters[id].worldDigest)]);
+    const worlds=Object.fromEntries([...keys].map(key=>{
+      const text=this.#one('SELECT world_json FROM chapter_world_records WHERE game_id=? AND digest=?',gameId,key)?.world_json;
+      if (!text || sha(text)!==key) fail(422,'COPY_CHAPTER_WORLD');
+      const {cities,map}=JSON.parse(text), positions=new Map(map.placements.map(p=>[p.cityId,p]));
+      return [key,{cities:Object.fromEntries(Object.entries(cities).map(([id,c])=>[id,{...c,x:positions.get(id)?.x??null,y:positions.get(id)?.y??null}])),map:{bounds:map.bounds,placements:map.placements}}];
+    }));
+    return {gameId,copyDigest,worlds};
+  }
+  readChapterWorld(tokenHash, gameId, chapterId, { workspace = false, expectedDigest } = {}) {
+    const { data, copyDigest } = this.read(tokenHash, gameId);
+    if (expectedDigest !== undefined && expectedDigest !== copyDigest) fail(409,'COPY_CHANGED');
+    if (data.worldFormat !== 'chapter-world-1') fail(409,'COPY_WORLD_FORMAT');
+    if (!data.chapterOrder.includes(chapterId)) fail(404,'COPY_CHAPTER_NOT_FOUND');
+    const one = materializeChapterWorld(data, chapterId, { get: key => this.#one('SELECT world_json FROM chapter_world_records WHERE game_id=? AND digest=?', gameId, key)?.world_json });
+    if (!workspace) return one;
+    const bindings = new Map(one.map.placements.map(p => [p.cityId,p]));
+    return { gameId, copyDigest, chapterId, name: one.chapters[chapterId].name, map: one.map,
+      componentDefinitions: one.componentDefinitions, selectionGroups: one.selectionGroups, mapEditorAssets:one.mapEditorAssets,
+      cities: Object.values(one.cities).map(city => ({ ...city, x: bindings.get(city.cityId)?.x ?? null, y: bindings.get(city.cityId)?.y ?? null })) };
+  }
   // T1 单写者：直接覆盖，不做 CAS/修订比对；同时作废旧检验票。
-  writeModule(tokenHash, gameId, module, patch) {
+  writeModule(tokenHash, gameId, module, patch, publicDigest) {
     // CHAPTER-WB P1: capture, validate and apply against the same transactional
     // copy as the write and ticket invalidation (nested writes use savepoints).
     return this.#storage.transactionSync(() => {
@@ -749,6 +965,23 @@ export class GameCopyStore {
       const row = this.#one('SELECT * FROM game_copies WHERE game_id=?', gameId);
       if (!row) fail(404, 'COPY_NOT_FOUND');
       const data = this.#parse(row.data_json);
+      if(publicDigest!==undefined) {
+        if(data.worldFormat!=='chapter-world-1' || !['cities','map'].includes(module))fail(409,'COPY_WORLD_FORMAT');
+        const saved=this.readPublicWorld(tokenHash,gameId);
+        if(saved.copyDigest!==publicDigest) fail(409,'COPY_CHANGED');
+        const checked=checkModule(module,patch,saved.data,gameId),edited=applyModule(saved.data,module,checked);
+        const created=Object.keys(checked).find(k=>k.startsWith('create:'))?.slice(7);
+        if(created) {
+          const used=new Set(Object.values(edited.cities).map(c=>c.runtimeSlot));
+          let slot=0;while(used.has(slot))slot++;edited.cities[created].runtimeSlot=slot;
+        }
+        const record=encodeChapterWorld(Object.fromEntries(worldFields.filter(k=>Object.hasOwn(edited,k)).map(k=>[k,edited[k]])));
+        this.#sql.exec('INSERT OR IGNORE INTO chapter_world_records VALUES(?,?,?)',gameId,record.digest,record.text);
+        const old=data.publicWorldDigest;data.publicWorldDigest=record.digest;
+        if(old!==record.digest && !data.chapterOrder.some(id=>data.chapters[id].worldDigest===old))this.#sql.exec('DELETE FROM chapter_world_records WHERE game_id=? AND digest=?',gameId,old);
+        return {...this.#writeData(tokenHash,gameId,actor,data),...(created?{issuedCityId:created}:{})};
+      }
+      if (data.worldFormat === 'chapter-world-1' && ['map','chapters','cities'].includes(module)) fail(409,'COPY_CHAPTER_SCOPE_REQUIRED');
       const checked = checkModule(module, patch, data, gameId);
       if (module === 'chapters') {
         for (const edit of checked.edits ?? []) {
@@ -791,12 +1024,18 @@ export class GameCopyStore {
     return Object.freeze({ gameId, copyDigest: digest, updatedAt: now });
   }
   // T2/D1 发布门：整包全量验，低频允许慢。problems 为逐章清单，供上架页红字列出。
-  validateWhole(tokenHash, gameId) {
+  validateWhole(tokenHash, gameId, chapterPublication = false) {
     const { actor } = this.#owned(tokenHash, gameId);
     void actor;
     const row = this.#one('SELECT * FROM game_copies WHERE game_id=?', gameId);
     if (!row) fail(404, 'COPY_NOT_FOUND');
     const data = this.#parse(row.data_json);
+    // Never issue a legacy shared-map ticket for an independently scoped world.
+    if (data.worldFormat === 'chapter-world-1') {
+      if(!chapterPublication)fail(409,'COPY_CHAPTER_PUBLICATION_NOT_READY');
+      const {problems}=this.inspectChapterPublication(tokenHash,gameId,row.copy_digest);
+      return this.#recordValidation(tokenHash,gameId,row.copy_digest,problems);
+    }
     let digest = row.copy_digest;
     const admitProblems = [];
     // 上架同步：已放置但缺章节行的新城，按定义自动补行（battleMapId＋troops_cap 取自据点模块建档初值，
@@ -831,7 +1070,35 @@ export class GameCopyStore {
         digest = synced;
       }
     }
-    let problems = [...admitProblems];
+    const problems = [...admitProblems, ...this.#publicationProblems(data)];
+    return this.#recordValidation(tokenHash, gameId, digest, problems);
+  }
+  // Detached v2 rehearsal. No legacy admission writeback, validation ticket or slot update.
+  inspectChapterPublication(tokenHash, gameId, expectedDigest) {
+    const {data,copyDigest} = this.read(tokenHash,gameId);
+    if (copyDigest !== expectedDigest) fail(409,'COPY_CHANGED');
+    if (data.worldFormat !== 'chapter-world-1' || data.gameId !== gameId) fail(409,'COPY_WORLD_FORMAT');
+    const ids = data.chapterOrder;
+    if (!Array.isArray(ids) || new Set(ids).size !== ids.length || ids.length !== Object.keys(data.chapters).length ||
+        !ids.every(id => Object.hasOwn(data.chapters,id) && data.chapters[id].chapterId === id)) fail(422,'COPY_CHAPTER_INVENTORY');
+    const problems = ids.length ? [] : [{code:'CHAPTER_EMPTY',detail:'at least one chapter required for publication'}];
+    const records = {get:key => this.#one('SELECT world_json FROM chapter_world_records WHERE game_id=? AND digest=?',gameId,key)?.world_json};
+    for (const chapterId of ids) {
+      const name = data.chapters[chapterId].name;
+      let game;
+      try { game = materializeChapterWorld(data,chapterId,records); }
+      catch (error) {
+        if (!(error instanceof RangeError || error instanceof SyntaxError)) throw error;
+        problems.push({chapterId,name,code:'CHAPTER_WORLD',detail:error.message.slice(0,500)}); continue;
+      }
+      for (const issue of this.#publicationProblems(game, true)) problems.push({...issue,chapterId,name});
+    }
+    if (this.read(tokenHash,gameId).copyDigest !== expectedDigest) fail(409,'COPY_CHANGED');
+    if (Buffer.byteLength(JSON.stringify(problems)) > 262144) fail(422,'VALIDATION_REPORT_TOO_LARGE');
+    return {gameId,copyDigest,state:problems.length ? 'failed' : 'passed',chaptersChecked:ids.length,problems};
+  }
+  #publicationProblems(data, independentWorld = false) {
+    const problems = [];
     if (data.chapterOrder?.length === 0)
       problems.push({ code: 'CHAPTER_EMPTY', detail: 'at least one chapter required for publication' });
     try {
@@ -859,7 +1126,14 @@ export class GameCopyStore {
           try { initialize(structuredClone(data.chapters[chapterId].state)); }
           catch (error) { problems.push({ chapterId, code: 'CHAPTER_NATIVE_INITIALIZATION', detail: `${field}: ${error.message}`.slice(0, 500) }); }
         }
-        for (const gap of chapterCapitalGaps(data.chapters[chapterId].state, chapterId))
+        const { name, state } = data.chapters[chapterId];
+        const placed = independentWorld && new Set(data.map.placements.map(p => data.cities[p.cityId]?.runtimeSlot));
+        const count = state.factions.filter(faction => faction.retired !== true && faction.capital != null &&
+          state.cities.some(city => city.idx === faction.capital && city.faction === faction.idx) &&
+          (!independentWorld || placed.has(faction.capital) && state.generals.some(g => g.idx === faction.monarch_idx && g.faction === faction.idx))).length;
+        if (count < 2) problems.push({ chapterId, name, code: 'CHAPTER_MIN_FACTIONS',
+          detail: `章節「${name}」目前有 ${count} 家已設首都的勢力，發布至少需要 2 家。` });
+        for (const gap of chapterCapitalGaps(state, chapterId))
           problems.push({ chapterId, code: 'CHAPTER_CAPITAL', detail: gap.message });
       }
       validateGameSource(data, { draft: true, ...mapExtentOptionFor(data.map) });
@@ -875,6 +1149,9 @@ export class GameCopyStore {
     } catch (e) {
       problems.push({ chapterId: '-', code: e?.code ?? 'VALIDATION_FAILED', detail: String(e?.message ?? e).slice(0, 500) });
     }
+    return problems;
+  }
+  #recordValidation(tokenHash, gameId, digest, problems) {
     const state = problems.length ? 'failed' : 'passed';
     if (Buffer.byteLength(JSON.stringify(problems)) > 262144) fail(422, 'VALIDATION_REPORT_TOO_LARGE');
     const now = new Date().toISOString();

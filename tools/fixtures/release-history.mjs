@@ -76,13 +76,15 @@ export async function exerciseReleaseHistory({ call, bucket, bindings, source, n
     const bytes = Buffer.from(JSON.stringify(p)), digest = sha(bytes);
     const changedRoot = mode === 'changed' ? { ...root, operationDigest: 'e'.repeat(64) } : { ...root, digest };
     const transport = (url, options) => reader.fetch(new Request(url, options), { ...bindings, PUBLISH_BUCKET: { async get(key) {
+      // This race fixture replaces the frozen projection; do not serve the real same-generation fast pointer over it.
+      if (readIndex && key === 'control/directory.json') return null;
       if (readIndex && key === 'control/current.json') return object(Buffer.from(JSON.stringify(changedRoot)));
       if (readIndex && key === `projections/${root.generation}/${digest}/projection.json`) return object(bytes);
       const value = await bucket.get(key); if (key === runtimeKey) readIndex = true; return value;
     } } });
     const response = await transport('https://reader.test' + path);
     assert.equal(readIndex, true);
-    const expected = { changed: [409, 'REGISTRY_CHANGED'], unlisted: [403, 'GAME_NOT_LISTED'], deleted: [410, 'GAME_DELETED'], unknown: [503, 'GAME_STATE_UNAVAILABLE'] }[mode];
+    const expected = { changed: [409, 'REGISTRY_CHANGED'], unlisted: [403, 'GAME_NOT_LISTED'], deleted: [410, 'GAME_DELETED'], unknown: [410, 'GAME_DELETED'] }[mode];
     assert.equal(response.status, expected[0]); assert.equal((await response.json()).error, expected[1]); checks++;
     readIndex = false;
     const racing = createPlayerReader({ origin: 'https://reader.test', fetch: transport });

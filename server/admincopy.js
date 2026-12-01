@@ -26,15 +26,14 @@ function request(input) {
 }
 function key(value) { if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(value)) fail(422, 'COPY_OPERATION_KEY'); }
 export class AdminFullCopy {
-  #storage; #sql; #principal; #catalog; #games; #blobs; #verifier; #copies; #leaseMs; #roles; #profileRevision; #gameLimit; #captureBaseMap; #createCopyLoader; #onCommitted; #caps = new WeakMap(); #executing = new WeakSet();
-  constructor({ storage, principal, catalog, games, blobs, leaseMs = 60000, roles = ['admin'], profileRevision = FIXED_COPY_PROFILE, gameLimit = 0, captureBaseMap = () => fail(503, 'BASE_MAP_NOT_CONFIGURED'), createCopyLoader = createPinnedCopyLoader, onCommitted = null }) {
+  #storage; #sql; #principal; #catalog; #games; #blobs; #verifier; #copies; #leaseMs; #roles; #profileRevision; #gameLimit; #captureBaseMap; #createCopyLoader; #chapterWorlds; #caps = new WeakMap(); #executing = new WeakSet();
+  constructor({ storage, principal, catalog, games, blobs, leaseMs = 60000, roles = ['admin'], chapterWorlds = false, profileRevision = FIXED_COPY_PROFILE, gameLimit = 0, captureBaseMap = () => fail(503, 'BASE_MAP_NOT_CONFIGURED'), createCopyLoader = createPinnedCopyLoader }) {
     if (!storage?.sql || typeof principal !== 'function' || typeof catalog?.loadFull !== 'function' || typeof games?.recoverGameId !== 'function' || typeof games?.assertNameAvailableInTxn !== 'function' || typeof blobs?.putImmutable !== 'function') throw new TypeError('actual same-domain stores and principal required');
     if (!Array.isArray(roles) || roles.length === 0 || !roles.every(role => role === 'admin' || role === 'author')) fail(503, 'COPY_ROLE_POLICY');
     if (![FIXED_COPY_PROFILE, FIXED_TEMPLATE_PROFILE].includes(profileRevision)) fail(503, 'COPY_PROFILE_POLICY');
     if (typeof captureBaseMap !== 'function') throw new TypeError('trusted system base-map snapshot port required');
     if (typeof createCopyLoader !== 'function') throw new TypeError('trusted copy loader factory required');
-    if (onCommitted !== null && typeof onCommitted !== 'function') throw new TypeError('commit hook must be a function');
-    this.#onCommitted = onCommitted;
+    this.#chapterWorlds=chapterWorlds;
     this.#createCopyLoader = createCopyLoader;
     this.#captureBaseMap = captureBaseMap;
     this.#profileRevision = profileRevision;
@@ -65,7 +64,7 @@ export class AdminFullCopy {
   }
   readGameCities(tokenHash, gameId) {
     this.#actor(tokenHash);
-    return this.#copies.read(tokenHash, gameId).data.cities ?? {};
+    return this.#copies.readPublicWorld(tokenHash, gameId).data.cities ?? {};
   }
   // 单复制门（仅完整复制）：已有在世基准时拒绝新预留，重拷前须先删除旧游戏。
   // 只看已提交＋游戏仍在的行：失败/取消/过期行不占位；进行中的预留是并发常态，
@@ -220,10 +219,8 @@ export class AdminFullCopy {
     this.#lease(tokenHash, cap); this.#catalog.assertCapture(tokenHash, source);
     // 冻结 baseline/profile 不变；当前工作台 copy 在同一创建事务中安装规范化主表。
     const copyData = instantiateSystemBaseMap(chapterData, mapSnapshot, hash);
-    // 系統基從源遊戲提取身份：城兵上限取源首章同槽行、攻城戰場取源據點定義；
-    // 只覆蓋有效值。copyData.cities 同時餵遊戲副本與系統基，兩邊完全一致。
+    // 只在新遊戲副本補入來源身份；不反向刷新系統模板。
     overlayBaseCityIdentity(copyData, chapterData, { copyPictures: row.profile_revision === FIXED_COPY_PROFILE });
-    // 完整复制即刷新系统基：先校验后提交，避免游戏已建、系统基没跟上的半截状态。
     // 并发双拷以先提交者为准：后执行者在重资产写入前再确认一次基准归属。
     if (row.profile_revision === FIXED_COPY_PROFILE) {
       const other = this.blessed(tokenHash);
@@ -236,7 +233,8 @@ export class AdminFullCopy {
       const now = this.#lease(tokenHash, cap); this.#catalog.assertCapture(tokenHash, source);
       const pending = this.#one("SELECT sha256 FROM copy_objects WHERE game_id=? AND state<>'verified'", row.game_id); if (pending) fail(503, 'COPY_OBJECT_NOT_VERIFIED');
       const result = tx.create(allocation, prepared);
-      this.#copies.seedFromGame(tokenHash, row.game_id, copyData);
+      const seed=this.#copies.seedFromGame(tokenHash, row.game_id, copyData);
+      if(this.#chapterWorlds)this.#copies.changeChapterWorld(tokenHash,row.game_id,seed.copyDigest,{op:'convert'});
       this.#sql.exec('INSERT INTO copy_origins VALUES(?,?,?,?,?,?,?,?,?,?)', row.game_id, row.registry_id, row.definition_digest, row.catalog_root, row.profile_revision, baseline.sha256, baseline.byteLength, captured.baselineDigest, proof.sourceDigest, checked.dependencyDigest);
       const receipt = { gameId: row.game_id, draftRevision: '1', sourceDigest: proof.sourceDigest, baselineDigest: captured.baselineDigest,
         chapterConversion: copyData.chapterConversion };
@@ -244,11 +242,6 @@ export class AdminFullCopy {
       this.#sql.exec("UPDATE copy_requests SET state='committed',lease_hash=NULL,lease_until=0,row_revision=?,result_json=? WHERE actor=? AND op_key=?", String(BigInt(now.row.row_revision) + 1n), text(receipt), actor.id, row.op_key);
       return result;
     });
-    // 每次成功复制即覆盖一行系统基（派生基准，无需另跑刷新）。形状已在上面预校验，
-    // 此处抛错即 loud 失败供核查，不静默吞掉。
-    if (row.profile_revision === FIXED_COPY_PROFILE && this.#onCommitted) {
-      await this.#onCommitted(tokenHash, { gameId: row.game_id, cities: copyData.cities });
-    }
     return this.query(tokenHash, row.op_key);
   }
 }

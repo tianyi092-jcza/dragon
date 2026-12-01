@@ -1,11 +1,11 @@
 // Internal, read-only reference diagnostic. NOT an ownership certificate,
 // public API, provider inventory, complete reference closure or cleanup permit.
+import { runtimeInventory } from './runtime-inventory.mjs';
 import { createHash } from 'node:crypto';
 import { manifestRoles } from './distribution-resources.mjs';
 import { captureStaticVisualReferences } from './static-resources.mjs';
-import { MAX_METADATA_BYTES, isGameId, isId, isOrdinal, parseJSON, validateIndex, validateRuntimeReference } from '../reader/runtimecontract.js';
+import { MAX_METADATA_BYTES, isGameId, isId, isOrdinal, parseJSON } from '../reader/runtimecontract.js';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const INDEX_KEYS = ['version', 'gameId', 'releaseId', 'ordinal', 'revision', 'sourceDigest', 'chapters', 'resources'];
 function check(value) { if (!value) throw new Error('DELETE_RUNTIME_REFERENCE_INVALID'); }
 function fields(value, keys) {
   check(value !== null && typeof value === 'object' && !Array.isArray(value));
@@ -56,21 +56,28 @@ async function inspectRuntimeReferences({ r2, gameId, runtimeReferences, prefix 
     const row = prior ?? { signature, key: ref.key, sha256: ref.sha256, byteLength: ref.byteLength, contentType: ref.contentType, sharedLibrary: ref.key.startsWith('kao/'), references: [] };
     row.references.push({ indexKey, role }); objects.set(ref.key, row);
   };
-  for (const ref of captured) {
-    if (indexes.has(ref.key)) { check(indexes.get(ref.key) === JSON.stringify(ref)); continue; }
-    const bytes = await readChecked({ ...ref, contentType: 'application/json' });
-    const index = parseJSON(bytes);
-    // Unknown fields/duplicate-key JSON cannot hide extra reference families.
-    check(Buffer.from(JSON.stringify(index)).equals(bytes));
-    fields(index, Object.hasOwn(index, 'chapterIndex') ? [...INDEX_KEYS, 'chapterIndex'] : INDEX_KEYS);
-    validateIndex(index); validateRuntimeReference(index, ref); check(index.gameId === gameId);
-    add('runtime-index', { ...ref, contentType: 'application/json' }, ref.key);
-    for (const [role, asset] of Object.entries(index.resources)) {
-      fields(asset, ['key', 'sha256', 'byteLength', 'contentType']);
-      add(role, asset, ref.key);
+  const roots = new Map(); let indexBytes = 0;
+  for (const root of captured) {
+    if (roots.has(root.key)) { check(roots.get(root.key) === JSON.stringify(root)); continue; }
+    roots.set(root.key, JSON.stringify(root));
+    for await (const {index, ref, parent} of runtimeInventory(root, ref => {
+      if (indexes.size >= maxRuntimes || references >= maxReferences) throw new Error('DELETE_RUNTIME_REFERENCE_BUDGET');
+      indexBytes += ref.byteLength;
+      if (indexDetails && indexBytes > maxBodyBytes) throw new Error('DELETE_RUNTIME_BODY_BUDGET');
+      return readChecked({...ref,contentType:'application/json'});
+    }, {gameId, strict:true, chapterRoots:true})) {
+      check(!indexes.has(ref.key)); indexes.set(ref.key, ref);
+      add(parent ? 'chapter-runtime-index' : 'runtime-index', {...ref,contentType:'application/json'}, parent ?? ref.key);
+      if (index.version === 2) {
+        for (const child of index.indexes) fields(child,['key','sha256','byteLength']);
+        continue;
+      }
+      indexDetails?.set(ref.key, index);
+      for (const [role, asset] of Object.entries(index.resources)) {
+        fields(asset, ['key', 'sha256', 'byteLength', 'contentType']);
+        add(role, asset, ref.key);
+      }
     }
-    indexes.set(ref.key, JSON.stringify(ref));
-    indexDetails?.set(ref.key, index);
   }
   let verifiedBodyBytes = 0;
   if (verifyBodies) {
@@ -141,9 +148,12 @@ export async function inspectCatalogObjectReferences({ r2, catalogRuntimeReferen
   }
   if (verifyBodies && [...indexes.values()].reduce((sum, ref) => sum + ref.byteLength, 0) > maxBodyBytes) throw new Error('DELETE_RUNTIME_BODY_BUDGET');
   const objects = new Map(), staticVisuals = new Map(), indexDetails = verifyBodies ? new Map() : null; let referenceCount = 0;
+  let scannedRuntimes = 0, remainingIndexBytes = maxBodyBytes;
   for (const [gameId, runtimeReferences] of games) {
     if (referenceCount >= maxReferences) throw new Error('DELETE_RUNTIME_REFERENCE_BUDGET');
-    const report = await inspectRuntimeReferences({ r2, gameId, runtimeReferences, prefix, maxRuntimes, maxReferences: maxReferences - referenceCount }, indexDetails);
+    const report = await inspectRuntimeReferences({ r2, gameId, runtimeReferences, prefix, maxRuntimes:maxRuntimes-scannedRuntimes, maxBodyBytes:remainingIndexBytes, maxReferences: maxReferences - referenceCount }, indexDetails);
+    scannedRuntimes += report.scannedRuntimes;
+    if (verifyBodies) for (const row of report.objects) if (row.references.some(ref=>ref.role.endsWith('runtime-index'))) remainingIndexBytes -= row.byteLength;
     for (const row of report.objects) {
       referenceCount += row.references.length;
       const signature = JSON.stringify([row.sha256, row.byteLength, row.contentType]), old = objects.get(row.key);
@@ -160,7 +170,7 @@ export async function inspectCatalogObjectReferences({ r2, catalogRuntimeReferen
     if (total > maxBodyBytes) throw new Error('DELETE_RUNTIME_BODY_BUDGET');
     // Indexes were already verified. One global map means a shared object is
     // fetched once across all games/versions, with no persistent body cache.
-    for (const row of objects.values()) if (!indexes.has(row.key)) {
+    for (const row of objects.values()) if (!row.references.some(ref=>ref.role.endsWith('runtime-index'))) {
       const bytes = await readCheckedObject(r2, prefix, row);
       verifyManifestBindings(row, bytes, indexDetails, staticVisuals, () => {
         if (++referenceCount > maxReferences) throw new Error('DELETE_RUNTIME_REFERENCE_BUDGET');
@@ -169,7 +179,7 @@ export async function inspectCatalogObjectReferences({ r2, catalogRuntimeReferen
     verifiedBodyBytes = total;
   }
   return {
-    scannedGames: games.size, scannedRuntimes: indexes.size, verifiedBodyBytes,
+    scannedGames: games.size, scannedRuntimes, verifiedBodyBytes,
     staticVisualReferences: verifyBodies ? [...staticVisuals.values()] : null,
     staticProgramBindingProven: false, staticResourceBodiesVerified: false,
     objects: [...objects.values()].map(({ signature: _signature, ...row }) => ({ ...row, sharedAcrossGames: row.gameIds.length > 1 })),

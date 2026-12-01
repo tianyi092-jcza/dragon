@@ -1,6 +1,6 @@
 // Title-only restore chooser. Confirmed older releases are cleared automatically;
 // unknown/corrupt records are not treated as version updates. No migration.
-import { loadPlayerChapters, admitPlayerChapter } from './playerchapters.js';
+import { loadPlayerChapters, admitPlayerChapter, chapterManifestDigest } from './playerchapters.js';
 import { loadPlayerPack } from './playerpack.js';
 import { createPlayerEnvironment } from './playerenvironment.js';
 import { createPlayerSaveStore } from './playersaves.js';
@@ -44,7 +44,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   function matches(row) {
     return row.gameId === selected.gameId && row.releaseId === preview.selection.releaseId &&
       row.releaseOrdinal === saveReleaseOrdinalFromVersion(preview.selection.ordinal) &&
-      row.manifestDigest === preview.selection.manifestDigest && preview.selection.chapters.includes(row.chapterId);
+      row.manifestDigest === chapterManifestDigest(preview.selection, row.chapterId) && preview.selection.chapters.includes(row.chapterId);
   }
   async function resources(chapterId, ticket) {
     const owner = { session: null, pack: null }; owners.add(owner);
@@ -102,7 +102,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
         try { saved = await store.get(row.slot); } catch { current(ticket); continue; }
         current(ticket);
         if (!agrees(row, saved)) continue;
-        const latest = await reader.status({ gameId: selected.gameId }); current(ticket);
+        const latest = await reader.status(selected.gameId, () => current(ticket)); current(ticket);
         if (!latest.listed || latest.gameId !== selected.gameId || latest.releaseId !== preview.selection.releaseId || latest.ordinal !== preview.selection.ordinal)
           throw new Error('current release changed during cleanup');
         await store.compareDelete(saved.token); cleared++; removed.add(row.slot); current(ticket);

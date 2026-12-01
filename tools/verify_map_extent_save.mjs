@@ -46,14 +46,13 @@ import { gameSaveMemoryIDB } from './gamesave_mock.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
-async function extentSaveTransport(game, compiled) {
+async function extentSaveTransport(game, compiled, chapterId, sourceDigest) {
   const json = value => Buffer.from(JSON.stringify(value));
   const reply = (bytes, contentType) => ({ bytes, contentType, sha256: sha(bytes) });
-  const { gameId } = game, revision = '1', sourceDigest = compiled.sourceDigest;
-  const chapterId = game.chapterOrder[0];
+  const { gameId } = game, revision = '1';
   const manifest = { schemaVersion: 3, buildFormat: 'studio-world-grid-1', compilerRevision: TRIAL_COMPILER_REVISION,
     identity: { gameId, draftRevision: revision, sourceDigest }, world: { ...game.map.bounds, id: `${gameId}-world`, revision: sourceDigest },
-    chapters: game.chapterOrder, assets: [], minimapAssets: [], portraits: [], visualAssets: { seasonAtlases: {}, seasons: {} } };
+    chapters: [chapterId], assets: [], minimapAssets: [], portraits: [], visualAssets: { seasonAtlases: {}, seasons: {} } };
   const responses = new Map();
   const assets = { terrain: compiled.terrainBytes, roadCost: compiled.roadCost, roadOffset: compiled.roadOffsetBytes, roadGraph: json(compiled.roadGraph) };
   for (const [name, { w, h }] of Object.entries(MINIMAP_SIZES)) {
@@ -75,7 +74,7 @@ async function extentSaveTransport(game, compiled) {
   const header = reply(json(manifest), 'application/json');
   responses.set('manifest', header);
   responses.set(`chapter:${chapterId}`, reply(json(game.chapters[chapterId].state), 'application/json'));
-  const identity = { gameId, releaseId: 'extent-save', revision, sourceDigest, ordinal: '1.0', chapters: game.chapterOrder, chapterId, manifestDigest: header.sha256 };
+  const identity = { gameId, releaseId: 'extent-save', revision, sourceDigest, ordinal: '1.0', chapters: game.chapterOrder, chapterId, manifestScope:'chapter', manifestDigest: header.sha256 };
   return { session: { identity, state: () => 'active', read: async role => responses.get(role) }, compilerRevision: TRIAL_COMPILER_REVISION, maxTotalBytes: 128 * 1024 * 1024, readStatic: async path => responses.get(path) };
 }
 
@@ -85,6 +84,7 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
   const { game } = await createPinnedCopyLoader()({ gameId: 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb', ownerId: 'isolated' });
   const before = composeMapLayers(game);
   for (let i = 0; i < 5; i++) game.map = expandMapOneStep(game.map, 'north');
+  const other=structuredClone(game),otherId=other.chapterOrder[1];
   for (let i = 0; i < 4; i++) game.map = expandMapOneStep(game.map, 'west');
   const map = game.map, bounds = map.bounds;
   assert.deepEqual(bounds, { minX: -4, minY: -5, width: 388, height: 261, tileSize: 16 });
@@ -204,7 +204,9 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
   chapterState.cities[game.cities[anchorN.cityId].runtimeSlot].faction = playerFaction;
   chapterState.cities[game.cities[anchorW.cityId].runtimeSlot].faction = playerFaction;
 
-  const transport = await extentSaveTransport(game, source);
+  const otherSource=compileTrialSource(other,sha,{mapExtent:true});
+  const releaseDigest=sha(JSON.stringify([source.sourceDigest,otherSource.sourceDigest]));
+  const transport = await extentSaveTransport(game, source, game.chapterOrder[0],releaseDigest);
   const manifestDigest = (await transport.session.read('manifest')).sha256;
   const chapterId = transport.session.identity.chapterId;
   const pack = await loadPlayerPack({ ...transport, mapExtent: true });
@@ -384,6 +386,16 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
     const savedB = snapshotState(app, 1, '西關行軍中');
     assert.deepEqual(snapshotState(app, 1, '西關行軍中').state.nativeLegionSlots, savedB.state.nativeLegionSlots);
     await store.put(storeInput(1, savedB));
+    // Same release, different chapter: no western corridor, no western city, no inherited map.
+    const otherTransport=await extentSaveTransport(other,otherSource,otherId,releaseDigest);
+    assert.notEqual(otherTransport.session.identity.manifestDigest,manifestDigest);
+    const otherPack=await loadPlayerPack({...otherTransport,mapExtent:true});
+    try{
+      const alt=createPlayerEnvironment(otherPack,{playerFaction:other.chapters[otherId].state.factions.find(f=>!f.retired).idx,mapExtent:true});await alt.world.roads.loadRoadGraph();
+      const fresh=await prepareScenario({...alt,mode:'fresh',idx:0,mapExtent:true});
+      assert.equal(fresh.metadata.bounds.minX,0);assert.equal(fresh.scenario.cities.length,ordered.length);assert.ok(!fresh.scenario.cities.some(c=>c.name==='西關'));
+      assert.notEqual(fresh.metadata.roadGraphDigest,prepared.metadata.roadGraphDigest);
+    }finally{otherPack.close();}
     const gotB = await store.get(1);
     assert.deepEqual(gotB.record.snapshot, savedB);
     const { cold: coldB, coldPack: coldPackB } = await titleLoad(gotB.record);

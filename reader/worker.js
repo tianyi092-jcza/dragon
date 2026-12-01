@@ -5,10 +5,11 @@
 // 游戏不在指针里就答 410 GAME_DELETED（用户 m256/m262 的产品决定）：purge 后读者
 // 没有任何墓碑可查，「玩到一半被删」与「删完再开局」必须走同一个阻塞提示。
 import { DIRECTORY_POINTER_KEY, DIRECTORY_POINTER_LIMIT, directoryPointerBody, directoryState, validateDirectoryPointer } from './directorypointer.js';
+import { readRuntimeRoot, chapterIndexFromRoot, selectChapterRuntime } from './chapter-runtime.js';
 import { issueAdmission, verifyAdmission } from './admission.js';
 import { validatePublicationRoot, publicationRootArchiveKey } from './publicationroot.js';
 import { validateFirstOnlineReference, firstOnlineReceiptKey, rootVisibleAt, receiptVisibleAt } from './firstonline.js';
-import { MAX_METADATA_BYTES, isGameId, isId, isChapterId, isOrdinal, parseJSON, requireValue, sameIdentity, sha256, validateIndex, validateRuntimeReference } from './runtimecontract.js';
+import { MAX_METADATA_BYTES, isGameId, isId, isChapterId, isOrdinal, parseJSON, requireValue, sameIdentity, sha256, validateRuntimeReference } from './runtimecontract.js';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
 class ReadError extends Error {
@@ -167,11 +168,8 @@ function checkRunningState(state, gameId, identity = null) {
     if (current.releaseId !== identity.releaseId || current.ordinal !== identity.ordinal) stop('RELEASE_CHANGED', 409);
   }
 }
-async function runtimeIndex(env, identity, ref) {
-  validateRuntimeReference(identity, ref);
-  const index = validateIndex(parseJSON(await readChecked(env, ref)));
-  requireValue(sameIdentity(index, identity), 'RUNTIME_CORRUPT');
-  return index;
+function runtimeRoot(env, release, entry) {
+  return readRuntimeRoot(release, release.runtime, ref => readChecked(env, ref), entry.chapters);
 }
 // 公開章節目錄：只回展示元資料（章節名／日期／勢力名與計數），不需要准入票。
 // 章節窗因此是「一個小 JSON」而不是逐章換票；點章之後才按章准入拉該章位元組。
@@ -183,7 +181,7 @@ async function chapterCatalog(url, env) {
   if (!known || known.deleted) { stop('GAME_DELETED', 410); }
   const entry = state.directory.find(row => row.gameId === gameId);
   if (!entry) { stop('GAME_NOT_LISTED', 403); }
-  const release = state.releases.get(gameId), index = await runtimeIndex(env, release, release.runtime);
+  const release = state.releases.get(gameId), index = await runtimeRoot(env, release, entry);
   // 舊發佈（或精簡檔）沒有清單：明確告知，客戶端退回逐章路徑。
   if (index.chapterIndex === undefined) { stop('CHAPTERS_UNAVAILABLE', 503); }
   return json({ gameId, releaseId: entry.releaseId, ordinal: entry.ordinal, revision: entry.revision,
@@ -199,21 +197,22 @@ async function admit(url, env) {
   if (!entry) { stop('GAME_NOT_LISTED', 403); }
   if (entry.ordinal !== ordinal) { stop('RELEASE_CHANGED', 409); }
   if (!entry.chapters.includes(chapterId)) { stop('CHAPTER_REQUIRED', 422); }
-  const release = state.releases.get(gameId), index = await runtimeIndex(env, release, release.runtime);
-  requireValue(JSON.stringify(index.chapters) === JSON.stringify(entry.chapters), 'RUNTIME_CORRUPT');
+  const release = state.releases.get(gameId), root = await runtimeRoot(env, release, entry);
+  const index = await chapterIndexFromRoot(root, chapterId, ref => readChecked(env, ref));
   const ticket = await issueAdmission(env, url.origin, release, chapterId, release.runtime);
   // Admission linearizes at this final root observation, not before an await
   // that can race update/unlisting. No ticket is returned for a stale selection.
   const current = await snapshot(env);
   if (current.rootDigest !== state.rootDigest) { stop('REGISTRY_CHANGED', 409); }
-  return json({ ...entry, chapterId, manifestDigest: index.resources.manifest.sha256, ticket, fileEndpoint: '/play-api/v1/file' });
+  return json({ ...entry, chapterId, ...(root.version === 2 ? {manifestScope:'chapter'} : {}), manifestDigest: index.resources.manifest.sha256, ticket, fileEndpoint: '/play-api/v1/file' });
 }
 // Metadata recognition, never an old-game admission or local deletion grant.
 // The private bucket's candidate files alone are insufficient: a historical
 // first-online reference must reach an observed receipt and its exact root.
 async function releaseHistory(url, env) {
   const keys = ['game', 'release', 'ordinal'];
-  if ([...url.searchParams.keys()].some(key => !keys.includes(key)) || keys.some(key => url.searchParams.getAll(key).length !== 1)) stop('RELEASE_INPUT', 422);
+  const chapterId = url.searchParams.get('chapter');
+  if (url.searchParams.getAll('chapter').length > 1 || [...url.searchParams.keys()].some(key => key !== 'chapter' && !keys.includes(key)) || keys.some(key => url.searchParams.getAll(key).length !== 1)) stop('RELEASE_INPUT', 422);
   const gameId = url.searchParams.get('game'), releaseId = url.searchParams.get('release'), ordinal = url.searchParams.get('ordinal');
   if (!isGameId(gameId) || !isGameId(releaseId) || !isOrdinal(ordinal)) stop('RELEASE_INPUT', 422);
   const state = await snapshot(env);
@@ -244,13 +243,14 @@ async function releaseHistory(url, env) {
   }
   const entry = source.directory.find(row => row.gameId === gameId);
   if (!entry || entry.releaseId !== releaseId || entry.ordinal !== ordinal) stop('RELEASE_UNRECOGNIZED', 404);
-  const release = source.releases.get(gameId), index = await runtimeIndex(env, release, release.runtime);
-  requireValue(JSON.stringify(index.chapters) === JSON.stringify(entry.chapters), 'RUNTIME_CORRUPT');
+  const release = source.releases.get(gameId), root = await runtimeRoot(env, release, entry);
+  if (chapterId !== null && !entry.chapters.includes(chapterId) || root.version === 2 && chapterId === null) stop('CHAPTER_REQUIRED', 422);
+  const index = chapterId === null ? root : await chapterIndexFromRoot(root, chapterId, ref => readChecked(env, ref));
   const latest = await snapshot(env);
   checkRunningState(latest, gameId);
   if (!latest.directory.some(row => row.gameId === gameId)) stop('GAME_NOT_LISTED', 403);
   if (latest.rootDigest !== state.rootDigest) stop('REGISTRY_CHANGED', 409);
-  return json({ saved: { ...entry, manifestDigest: index.resources.manifest.sha256 }, current });
+  return json({ saved: { ...entry, ...(chapterId === null ? {} : {chapterId}), manifestDigest: index.resources.manifest.sha256 }, current });
 }
 async function file(request, url, env) {
   if ([...url.searchParams.keys()].some(key => key !== 'role') || url.searchParams.getAll('role').length !== 1) { stop('FILE_FORBIDDEN', 403); }
@@ -258,7 +258,7 @@ async function file(request, url, env) {
   if (!authorization?.startsWith('Bearer ') || authorization.length > 4103) { stop('ADMISSION_INVALID', 403); }
   const claims = await verifyAdmission(env, url.origin, authorization.slice(7));
   checkRunningState(await snapshot(env), claims.gameId, claims);
-  const index = await runtimeIndex(env, claims, claims.runtime), role = url.searchParams.get('role');
+  const index = await selectChapterRuntime(claims, claims.runtime, claims.chapterId, ref => readChecked(env, ref)), role = url.searchParams.get('role');
   if (!role || !Object.hasOwn(index.resources, role) || (role.startsWith('chapter:') && role !== `chapter:${claims.chapterId}`)) { stop('FILE_FORBIDDEN', 403); }
   const ref = index.resources[role], bytes = await readChecked(env, ref);
   if (ref.contentType === 'application/json') { parseJSON(bytes); }

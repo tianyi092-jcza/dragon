@@ -190,7 +190,9 @@ await fails('bad name 422', async () => registry.publish('h1', { gameId: GAME, n
 const read1 = await drafts.read('h1', GAME, '1');
 const f0 = read1.chapters[0].factions[0];
 await drafts.save('h1', GAME, '1', 's10-save-0000000002', 'e'.repeat(64), { metadata: { ...game.metadata }, resourceEdits: [{ chapterId: read1.chapters[0].chapterId, slot: 0, values: { money: f0.money + 2, reserve_cav: f0.reserve_cav, reserve_arc: f0.reserve_arc, reserve_inf: f0.reserve_inf } }], chapterEdits: [] });
-await fails('stale draft visual capture refused', async () => packs.prepare('h1', { game, reference, compiled }), 'SOURCE_RUNTIME_CHANGED');
+// Detached preparation reads shared pinned art, not the retired draft head. Only approval may install.
+const detached=await packs.prepare('h1', { game, reference, compiled });
+check('detached old candidate retains old identity',packs.snapshotPrepared('h1',detached).identity.sourceDigest===sourceDigest);
 check('stale preparation preserves live pack', packs.pack(GAME).manifest.identity.draftRevision === '1');
 const game2 = (await drafts.captureForCompile('h1', GAME, '2')).game;
 const compiled2 = compileTrialSource(game2, bytes => createHash('sha256').update(bytes).digest('hex'));

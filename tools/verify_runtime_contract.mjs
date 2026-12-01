@@ -30,6 +30,14 @@ for (const id of ['p', 'P0001', 'pp0001', 'p0000000', 'p0001.png', 'p/0001', '..
     index.resources[`asset:${id}`] = { ...index.resources['asset:p0001'], key: `kao/${id}.png` };
   });
 }
+for (const suffix of ['14','15','255','256','015','15.0','15\n']) {
+  const index = fresh();
+  index.resources[`asset:city-picture-${suffix}`] = {...index.resources['asset:terrain'],contentType:'image/png'};
+  if (['15','255'].includes(suffix)) validateIndex(index);
+  else assert.throws(()=>validateIndex(index),/RUNTIME_CORRUPT/);
+  n++;
+}
+reject('city picture cannot alias shared portrait', index => { index.resources['asset:city-picture-15'] = index.resources['asset:0']; });
 reject('oversized metadata', index => { index.resources.manifest.byteLength = MAX_METADATA_BYTES + 1; });
 reject('oversized bytes', index => { index.resources['asset:terrain'].byteLength = MAX_RESOURCE_BYTES + 1; });
 reject('fractional length', index => { index.resources.manifest.byteLength = 1.5; });

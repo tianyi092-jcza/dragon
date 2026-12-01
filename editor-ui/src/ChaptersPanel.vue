@@ -10,6 +10,8 @@ import { ElTable, ElTableColumn } from 'element-plus/es/components/table/index.m
 import { ElTabs, ElTabPane } from 'element-plus/es/components/tabs/index.mjs';
 import { ElForm, ElFormItem } from 'element-plus/es/components/form/index.mjs';
 import { ElDialog } from 'element-plus/es/components/dialog/index.mjs';
+import StrongholdPanel from './StrongholdPanel.vue';
+import ChapterMapPanel from './ChapterMapPanel.vue';
 import ListPagination from './ListPagination.vue';
 import { notifyError, notifyInfo } from './notify.js';
 import { usePagination } from './pagination.js';
@@ -60,27 +62,24 @@ async function saveResources(faction) {
     if (!/^\d+$/.test(resourceForm[key]) || !Number.isSafeInteger(value) || value < 0 || value > max) { numberError.value = `${label}須為0–${max}的整數。`; return; }
     values[key] = value;
   }
-  if (!Object.keys(values).length) { resourceEdit.value = null; return; }
-  const id = chapter.value.chapterId, gameId = props.model.fields.gameId;
-  try {
-    const saved = await props.actions.saveCopyResourcePeople(id, faction.slot, values);
-    if (saved && props.model.fields.gameId === gameId && chapter.value?.chapterId === id) { resourceEdit.value = null; numberError.value = ''; }
-  } catch (error) { numberError.value = error.message; }
+  await saveOpening(faction,values);
 }
 const openingEdit = ref(null), openingForm = reactive({});
 function editOpening(faction) {
   openingFields.forEach(field => { openingForm[field.key] = String(field.read(faction.opening)); });
   openingEdit.value = faction.slot; numberError.value = '';
 }
-async function saveOpening(faction) {
+async function saveOpening(faction,resources) {
+  const changed=openingFields.some(field=>openingForm[field.key]!==String(field.read(faction.opening)));
+  if(!changed && !Object.keys(resources).length) { openingEdit.value=resourceEdit.value=null;return; }
   const values = openingFields.map(field => Number(openingForm[field.key]));
-  if (openingFields.some((field, i) => !/^\d+$/.test(openingForm[field.key]) || !Number.isSafeInteger(values[i]) || values[i] < 0 || values[i] > field.max)) {
+  if (changed && openingFields.some((field, i) => !/^\d+$/.test(openingForm[field.key]) || !Number.isSafeInteger(values[i]) || values[i] < 0 || values[i] > field.max)) {
     numberError.value = '信賴須為0–255、稅率0–100、各兵種徵兵0–10000的整數。'; return;
   }
   const id = chapter.value.chapterId, gameId = props.model.fields.gameId;
   try {
-    const saved = await props.actions.saveCopyPlayerOpening(id, faction.slot, { trust: values[0], tax: values[1], conscription: values.slice(2, 5), nextConscription: values.slice(5, 8) });
-    if (saved && props.model.fields.gameId === gameId && chapter.value?.chapterId === id) { openingEdit.value = null; numberError.value = ''; }
+    const saved = await props.actions.saveCopyFactionSetup(id, faction.slot, changed ? { trust: values[0], tax: values[1], conscription: values.slice(2, 5), nextConscription: values.slice(5, 8) } : null,resources);
+    if (saved && props.model.fields.gameId === gameId && chapter.value?.chapterId === id) { openingEdit.value = resourceEdit.value = null; numberError.value = ''; }
   } catch (error) { numberError.value = error.message; }
 }
 const factionSelectionRevision = ref(0);
@@ -212,7 +211,7 @@ const factionRows = computed(() => (chapter.value?.factions ?? []).map(faction =
 })));
 const creatingFaction = ref(false), factionForm = reactive({ monarchIdx: null, cityIdx: null });
 const lordCandidates = computed(() => (chapter.value?.generals ?? []).filter(row => row.monarchEligible && row.factionSlot === null && row.posts.length === 0));
-const capitalCandidates = computed(() => (chapter.value?.cities ?? []).filter(city => !city.pendingChapter && city.idx <= 255 && !factionRows.value.some(faction => faction.capital === city.idx)));
+const capitalCandidates = computed(() => (chapter.value?.cities ?? []).filter(city => !city.pendingChapter && city.faction === null && city.x != null && city.y != null && city.idx <= 255 && !factionRows.value.some(faction => faction.capital === city.idx)));
 function beginFaction() {
   Object.assign(factionForm, { monarchIdx: null, cityIdx: null });
   creatingFaction.value = true; numberError.value = '';
@@ -246,7 +245,8 @@ const cities = computed(() => chapter.value?.cities ?? []);
 const { currentPage: factionPage, pageSize: factionSize, total: factionTotal, pagedRows: pagedFactions } = usePagination(factionRows);
 const { currentPage: generalPage, pageSize: generalSize, total: generalTotal, pagedRows: pagedGenerals } = usePagination(ordinaryGenerals);
 const { currentPage: cityPage, pageSize: citySize, total: cityTotal, pagedRows: pagedCities } = usePagination(cities);
-const dirty = computed(() => chapter.value?.startDirty || numberEdit.value !== null || openingEdit.value !== null || resourceEdit.value !== null || arrivalEdit.value !== null || chapterFormDirty.value || creating.value || creatingFaction.value);
+const mapDirty=ref(false), cityDirty=ref(false);
+const dirty = computed(() => mapDirty.value || cityDirty.value || chapter.value?.startDirty || numberEdit.value !== null || openingEdit.value !== null || resourceEdit.value !== null || arrivalEdit.value !== null || chapterFormDirty.value || creating.value || creatingFaction.value);
 // The shell mounts before controller actions are installed; initial input state is clean.
 const emit = defineEmits(['notice']);
 watch(numberError, message => { if (props.active) emit('notice', message); }, { flush: 'sync' });
@@ -331,9 +331,9 @@ async function saveNumbers(city) {
 </script>
 
 <template>
-  <section id="chapters-editor" class="module-card" :aria-busy="loading">
+  <section id="chapters-editor" class="module-card" :class="{'chapter-workspace':chapters.length && !creating && active}" :aria-busy="loading">
     <template v-if="active">
-      <div v-if="!creating" class="module-toolbar"><ElButton id="chapters-load" :aria-busy="loading" :disabled="!canLoad" @click="load()">加載</ElButton><ElButton data-chapter-create :disabled="busy || dirty || !attributes || attributes.locked" @click="creating = true; numberError = ''">新增章節</ElButton></div>
+      <div v-if="!creating" class="module-toolbar"><ElButton id="chapters-load" :aria-busy="loading" :disabled="!canLoad" @click="load()">加載</ElButton><ElButton data-chapter-create :disabled="busy || dirty || !attributes || attributes.locked" @click="creating = true; numberError = ''">新增章節</ElButton><ElButton data-chapter-reset title="地圖和據點重置" :disabled="locked || dirty || !attributes?.independent || !chapter" @click="actions.resetCopyChapter(chapter.chapterId).catch(e=>notifyError(e.message))">資料重置</ElButton></div>
       <ElDialog v-else v-model="creating" title="新增章節" width="480" align-center :close-on-click-modal="false" destroy-on-close @close="cancelCreate">
         <ElForm :model="createForm" label-width="auto" class="chapter-create-form" @submit.prevent="createChapter">
         <div class="chapter-create-fields">
@@ -403,7 +403,7 @@ async function saveNumbers(city) {
         <ElTableColumn label="編號" width="80"><template #default="{ row: faction }"><span :data-faction-slot="faction.slot">{{ faction.number ?? faction.slot + 1 }}</span></template></ElTableColumn>
         <ElTableColumn label="君主" width="180"><template #default="{ row: faction }"><ElSelect :key="factionSelectionRevision" data-monarch-select :model-value="faction.monarchSlot" :disabled="locked || dirty" @change="saveFactionSelection(faction, 'monarch', $event)"><ElOption v-for="general in chapter.generals.filter(row => row.slot === faction.monarchSlot || row.monarchEligible && row.posts.length === 0 && (row.factionSlot === null || row.factionSlot === faction.slot))" :key="general.slot" :value="general.slot" :label="general.name" /></ElSelect></template></ElTableColumn>
         <ElTableColumn label="軍師" width="180"><template #default="{ row: faction }"><ElSelect :key="factionSelectionRevision" data-strategist-select :model-value="faction.advisorSlot" :empty-values="[undefined]" :disabled="locked || dirty" @change="saveFactionSelection(faction, 'strategist', $event)"><ElOption :value="null" label="無" /><ElOption v-for="general in chapter.generals.filter(row => row.slot === faction.advisorSlot || row.strategistEligible && row.factionSlot === faction.slot && row.posts.length === 0)" :key="general.slot" :value="general.slot" :label="general.name" /></ElSelect></template></ElTableColumn>
-        <ElTableColumn label="首都" width="180"><template #default="{ row: faction }"><ElSelect :key="factionSelectionRevision" data-faction-capital :model-value="faction.capital" :empty-values="[undefined]" placeholder="未設定" :disabled="locked || dirty" @change="saveFactionSelection(faction, 'capital', $event)"><ElOption v-for="city in chapter.cities.filter(row => row.faction === faction.slot && !factionRows.some(other => other.slot !== faction.slot && other.capital === row.idx))" :key="city.idx" :value="city.idx" :label="city.name" /></ElSelect></template></ElTableColumn>
+        <ElTableColumn label="首都" width="180"><template #default="{ row: faction }"><ElSelect :key="factionSelectionRevision" data-faction-capital :model-value="faction.capital" :empty-values="[undefined]" placeholder="未設定" :disabled="locked || dirty" @change="saveFactionSelection(faction, 'capital', $event)"><ElOption v-for="city in chapter.cities.filter(row => row.faction === faction.slot && row.x != null && row.y != null && !factionRows.some(other => other.slot !== faction.slot && other.capital === row.idx))" :key="city.idx" :value="city.idx" :label="city.name" /></ElSelect></template></ElTableColumn>
         <ElTableColumn v-for="field in openingFields" :key="field.key" :label="field.label" width="130"><template #default="{ row: faction }">
           <template v-if="openingEdit === faction.slot"><ElInput v-model="openingForm[field.key]" :data-opening-input="field.key" inputmode="numeric" :disabled="busy" /><small v-if="field.people && /^\d+$/.test(openingForm[field.key])">保存人數 {{ Math.floor(Number(openingForm[field.key]) / 10) * 10 }}</small></template>
           <template v-else>{{ faction.opening ? field.read(faction.opening) : '—' }}</template>
@@ -413,9 +413,8 @@ async function saveNumbers(city) {
           <template v-else>{{ faction.resourcePeople[key] }}</template>
         </template></ElTableColumn>
         <ElTableColumn label="操作" width="280"><template #default="{ row: faction }"><div class="account-row-actions chapter-faction-actions">
-          <template v-if="openingEdit === faction.slot"><ElButton data-opening-save :disabled="busy" @click="saveOpening(faction)">保存</ElButton><ElButton :disabled="busy" @click="openingEdit = null; numberError = ''">取消</ElButton></template>
-          <template v-else-if="resourceEdit === faction.slot"><ElButton data-resource-save :disabled="busy" @click="saveResources(faction)">保存</ElButton><ElButton :disabled="busy" @click="resourceEdit = null; numberError = ''">取消</ElButton></template>
-          <template v-else><ElButton data-opening-edit :disabled="locked || dirty || !faction.opening" @click="editOpening(faction)">開局方案</ElButton><ElButton data-resource-edit :disabled="locked || dirty" @click="editResources(faction)">資源</ElButton><ElButton :data-faction-disband="faction.slot" :disabled="locked || dirty" @click="saveFactionSelection(faction, 'disband')">解散</ElButton></template>
+          <template v-if="openingEdit === faction.slot"><ElButton data-opening-save data-resource-save :disabled="busy" @click="saveResources(faction)">保存</ElButton><ElButton :disabled="busy" @click="openingEdit = resourceEdit = null; numberError = ''">取消</ElButton></template>
+          <template v-else><ElButton data-opening-edit data-resource-edit :disabled="locked || dirty || !faction.opening" @click="editOpening(faction); editResources(faction)">編輯</ElButton><ElButton :data-faction-disband="faction.slot" :disabled="locked || dirty" @click="saveFactionSelection(faction, 'disband')">解散</ElButton></template>
         </div></template></ElTableColumn>
         <template #empty>本章沒有已宣告的勢力。</template>
       </ElTable>
@@ -456,7 +455,8 @@ async function saveNumbers(city) {
         <ListPagination v-model:current-page="factionPage" v-model:page-size="factionSize" :total="factionTotal" :disabled="busy || dirty" />
       </ElTabPane>
       <ElTabPane label="勢力據點" name="cities">
-      <ElTable id="chapters-cities-table" class="chapter-fluid-table" :data="pagedCities" row-key="idx" height="100%">
+      <StrongholdPanel v-if="attributes.independent && activeTab==='cities'" :key="chapter.chapterId" :model="model" :actions="actions" :busy="busy" :chapter="chapter" @editing="cityDirty=$event" />
+      <template v-if="!attributes.independent"><ElTable id="chapters-cities-table" class="chapter-fluid-table" :data="pagedCities" row-key="idx" height="100%">
         <ElTableColumn label="據點" min-width="32"><template #default="{ row: city }"><span :data-city-idx="city.idx">{{ city.idx }}</span></template></ElTableColumn>
         <ElTableColumn prop="name" label="名稱" min-width="48" show-overflow-tooltip />
         <ElTableColumn label="座標" min-width="44"><template #default="{ row: city }"><span data-city-position>{{ city.x ?? '—' }}, {{ city.y ?? '—' }}</span></template></ElTableColumn>
@@ -468,14 +468,23 @@ async function saveNumbers(city) {
         <ElTableColumn label="操作" min-width="80"><template #default="{ row: city }"><div class="account-row-actions"><template v-if="numberEdit === city.idx"><ElButton data-number-save :disabled="busy" @click="saveNumbers(city)">保存</ElButton><ElButton data-number-cancel :disabled="busy" @click="cancelNumbers()">取消</ElButton></template><ElButton v-else data-number-edit :disabled="numberLocked || city.pendingChapter" @click="startNumbers(city)">編輯</ElButton></div></template></ElTableColumn>
         <template #empty>本章沒有據點。</template>
       </ElTable>
-      <ListPagination v-model:current-page="cityPage" v-model:page-size="citySize" :total="cityTotal" :disabled="busy || dirty" />
+      <ListPagination v-model:current-page="cityPage" v-model:page-size="citySize" :total="cityTotal" :disabled="busy || dirty" /></template>
       </ElTabPane>
+      <ElTabPane v-if="attributes?.independent" label="章節地圖" name="map"><ChapterMapPanel v-if="activeTab==='map'" :key="chapter.chapterId" :game-id="model.fields.gameId" :chapter-id="chapter.chapterId" :actions="actions" :busy="busy" @dirty="mapDirty=$event" /></ElTabPane>
       </ElTabs>
     </template>
   </section>
 </template>
 
 <style scoped>
+.chapter-workspace > .module-toolbar { min-width: 0; }
+#chapters-editor.chapter-workspace:not([hidden]) { display:grid; grid-template-columns:auto minmax(130px, 1fr) auto; grid-template-rows:auto minmax(0,1fr); gap:8px; }
+.chapter-workspace :deep(.chapter-switch) { max-width:100%; }
+.chapter-workspace > .module-toolbar label { min-width:0; }
+.chapter-workspace > .chapter-tabs { display:contents; }
+.chapter-workspace > .chapter-tabs :deep(> .el-tabs__header) { grid-column:3; min-width:0; margin:0; align-self:center; }
+.chapter-workspace > .chapter-tabs :deep(> .el-tabs__content) { grid-column:1/-1; min-width:0; }
+@media (max-width:1150px) { #chapters-editor.chapter-workspace:not([hidden]) {grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);} .chapter-workspace > .chapter-tabs :deep(> .el-tabs__header) { grid-column:1/-1; } }
 #chapters-editor:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
 .chapter-tabs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .chapter-tabs :deep(.el-tabs__content) { flex: 1; min-height: 0; }

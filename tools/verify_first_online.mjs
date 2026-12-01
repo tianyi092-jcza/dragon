@@ -143,8 +143,9 @@ try {
   const update = enqueue(updated, newer);
   check('current and historical announcements pass default publication gate', (await publisher.drainOne()).state === 'VISIBLE_CONFIRMED' && roots === 5);
   const history = (await registry()).announcements;
-  assert.equal(history.length, 2); assert.deepEqual(history[1], originalAnnouncement); checks++;
-  check('new snapshot does not rename old snapshot', history[0].name === '新版名稱' && history[0].creatorAccount === 'renamed-account' && history[0].ordinal === '1.1');
+  assert.equal(history.length, 2); assert.deepEqual(history.find(row => row.ordinal === '1.0'), originalAnnouncement); checks++;
+  const newNotice = history.find(row => row.ordinal === '1.1');
+  check('new snapshot does not rename old snapshot', newNotice?.name === '新版名稱' && newNotice.creatorAccount === 'renamed-account');
   check('historical notice grants no old-version admission', (await call(admission)).status === 409 && (await call(admission.replace('1.0', '1.1'))).status === 200);
   const oldResponse = await call('/play-api/v1/file?role=chapter%3Ac1', ticket);
   check('current-version-only policy rejects obsolete admitted session', oldResponse.status === 409 && (await oldResponse.json()).error === 'RELEASE_CHANGED');
@@ -166,6 +167,7 @@ try {
   const last = publisher.ledger.entry(7), root = JSON.parse(new TextDecoder().decode((await r2.get(rootKey)).bytes));
   // After the final publisher action only: controlled owned projections exercise
   // reader negatives. The private production writer is never bypassed in use.
+  await bucket.delete('control/directory.json'); // Exercise the mutated projections, not the intact fast pointer.
   for (const version of [1, 2]) {
     const valid = structuredClone(restored); valid.runtimeVersion = version;
     if (version === 1) valid.announcements = structuredClone(history);

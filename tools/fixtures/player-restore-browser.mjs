@@ -43,7 +43,7 @@ const control = window.__restore = {sessions:[],gets:[],calls:0,view:null,chosen
 const store = {...base.store,async get(slot){control.gets.push(slot);if(control.holdGet)await new Promise(done=>{control.releaseGet=done;});return base.store.get(slot);}};
 const reader = {
   async registry(){return {directory:[structuredClone(selection)]};},
-  async status(request){const id=typeof request==='string'?request:request?.gameId;if(control.deleted&&id===G)throw new PlayerReaderError('GAME_DELETED',410);if(control.holdStatus && request?.gameId===G)await new Promise(done=>{control.releaseStatus=done;});if(control.statusFailure)throw new Error('owned status unavailable');return {...selection,listed:true};},
+  async status(id,guard){if(typeof id!=='string')throw new TypeError('game ID required');if(control.deleted&&id===G)throw new PlayerReaderError('GAME_DELETED',410);if(control.holdStatus && guard && id===G)await new Promise(done=>{control.releaseStatus=done;});if(control.statusFailure)throw new Error('owned status unavailable');return {...selection,listed:true};},
   async admit({chapterId,ordinal}) {
     control.calls++;
     if (control.deleted) throw new PlayerReaderError('GAME_DELETED',410);
