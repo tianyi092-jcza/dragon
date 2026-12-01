@@ -91,8 +91,8 @@ const unit = async () => {
 	assert.ok(trialapp.includes('select.id = "trial-faction"'), "faction select present");
 	assert.ok(trialapp.includes("playerFaction: chosen"), "explicit faction choice wired");
 	evidence("unit-faction-choice", true, true);
-	const gamebar = readFileSync("web/src/ui/gamebar.js", "utf8");
-	assert.ok(gamebar.includes("c.strategicSpeed = ((c.strategicSpeed ?? 2) + 1) % 5;"), "strategic speed cycle present");
+	const systemMenu = readFileSync("web/src/ui/systemmenu.js", "utf8");
+	assert.ok(systemMenu.includes("c.strategicSpeed = ((c.strategicSpeed ?? 2) + 1) % 5;"), "strategic speed cycle present");
 	evidence("unit-speed-control", true, true);
 	const trialruntime = readFileSync("web/src/content/authoring/trialruntime.js", "utf8");
 	assert.ok(trialruntime.includes('prepareScenario({ raw, idx: 0, mode: "fresh"'), "trial boots fresh native scenario");

@@ -101,8 +101,8 @@ bar.bx = 0;
 // 羽扇在行军指示子层仍是最高优先级唯一开关。
 bar.submenuOpen = true;
 bar.selectedSubmenu = 4;
-bar.marchingOrder = { legion: {}, step: "pick_target", targetCity: null };
-bar.orderChoiceMenu = { items: [], ox: 0, oy: 0, wTiles: 1, hTiles: 1 };
+bar.march.order = { legion: {}, step: "pick_target", targetCity: null };
+bar.march.menu = { items: [], ox: 0, oy: 0, wTiles: 1, hTiles: 1 };
 view.selectedCity = { idx: 1 };
 bar.syncClock();
 assert.equal(clock.hold, true);
@@ -128,7 +128,7 @@ bar.selectedSubmenu = null;
 // 右键从目标选择直接回菜单条展开/八项未选中，不重开军团列表。
 bar.submenuOpen = true;
 bar.selectedSubmenu = 4;
-bar.marchingOrder = { legion: {}, step: "pick_target", targetCity: null };
+bar.march.order = { legion: {}, step: "pick_target", targetCity: null };
 bar.listDialog = null;
 bar.syncClock();
 assert.equal(bar.click(700, 400, 2), true);
@@ -142,7 +142,7 @@ assert.equal(clock.hold, false);
 // 但右侧军团面板、底部提示等 UI 区仍消费输入；命令菜单展开后再次锁住地图。
 bar.submenuOpen = true;
 bar.selectedSubmenu = 4;
-bar.marchingOrder = { legion: {}, step: "pick_target", targetCity: null };
+bar.march.order = { legion: {}, step: "pick_target", targetCity: null };
 assert.equal(bar.hitTest(700, 400), false);
 assert.equal(bar.hitTest(900, 100), true);
 assert.equal(bar.hitTest(512, 700), true);
@@ -168,7 +168,7 @@ bar.layout = () => {
   bar.panels = [];
 };
 
-bar.orderChoiceMenu = {
+bar.march.menu = {
   items: ["戰鬥指揮"],
   ox: 100,
   oy: 100,
@@ -190,8 +190,8 @@ bar.layout = () => {
   bar.panels = [];
 };
 assert.equal(bar.hitTest(700, 400), true);
-bar.orderChoiceMenu = null;
-bar.marchingOrder = null;
+bar.march.menu = null;
+bar.march.order = null;
 bar.selectedSubmenu = null;
 bar.submenuOpen = false;
 
@@ -204,7 +204,7 @@ assert.equal(bar.submenuOpen, true);
 bar.submenuOpen = false;
 
 // 空据点点击后的命令菜单必须在hover路径优先命中，三项/空白/外部均可更新。
-bar.orderChoiceMenu = {
+bar.march.menu = {
   items: ["戰鬥指揮", "委　　任", "解　　體"],
   ox: 100,
   oy: 100,
@@ -221,7 +221,7 @@ assert.equal(bar.orderChoiceMenu.hover, 2);
 assert.equal(bar.hover(102, 102), true);
 assert.equal(bar.orderChoiceMenu.hover, -1);
 assert.equal(bar.hover(20, 20), false);
-bar.orderChoiceMenu = null;
+bar.march.menu = null;
 
 // 普通行军不闪动；共享独立表现相位，暂停不自行超时。
 const { EngagementPresentation } = await import(
@@ -304,19 +304,45 @@ const choiceCity = { idx: 8, x: 10, y: 10, faction: 0 };
 app.view.cityPixel = () => [160, 160];
 app.view.sx = (value) => value;
 app.view.sy = (value) => value;
-bar.showGarrisonChoice(choiceCity, retreating);
+bar.cityInspection.showGarrisonChoice(choiceCity, retreating);
 assert.equal(bar.choiceDialog.h, 48);
 assert.equal(bar.choiceDialog.hTiles, 4);
-bar._recalcChoice();
 assert.equal(
-  bar._hitChoice(bar.choiceDialog.px + 4, bar.choiceDialog.py + 23),
+  bar.cityInspection.hitChoice(bar.choiceDialog.px + 4, bar.choiceDialog.py + 23),
   0,
 );
 assert.equal(
-  bar._hitChoice(bar.choiceDialog.px + 4, bar.choiceDialog.py + 25),
+  bar.cityInspection.hitChoice(bar.choiceDialog.px + 4, bar.choiceDialog.py + 25),
   1,
 );
 bar.closeChoiceDialog();
+
+// City entry differs from the advisor entry: cancel one level at a time,
+// and a confirmed command reopens the source city's list, not the advisor list.
+for (const confirm of [false, true]) {
+  bar.showLegionCard(rowSource);
+  bar.listDialog.onPick(0);
+  assert.equal(bar.marchingOrder.sourceCity, rowSource);
+  bar.click(400, 300, 0, { type: 'city', city: rowSource });
+  const menu = bar.orderChoiceMenu;
+  assert.equal(bar.marchingOrder.step, 'choose_order');
+  if (confirm) {
+    bar.click(menu.ox + 12, menu.oy + 12, 0);
+    assert.equal(app.scenario.legions[0].target, rowSource);
+  } else {
+    const previous = app.scenario.legions[0].target;
+    bar.click(400, 300, 2);
+    assert.equal(bar.orderChoiceMenu, null);
+    assert.equal(bar.marchingOrder.step, 'pick_target');
+    assert.equal(bar.marchingOrder.targetCity, null);
+    bar.click(400, 300, 2);
+    assert.equal(app.scenario.legions[0].target, previous);
+  }
+  assert.equal(bar.marchingOrder, null);
+  assert.equal(bar.listDialog.rows[0]._legion, app.scenario.legions[0]);
+  assert.equal(bar._legionListSourceCity, rowSource);
+  bar.closeListDialog(true);
+}
 
 // 位置确认选择道路中的军团时必须调用dayProgress()取得数值，不能把函数
 // 对象传给插值后将相机坐标污染为NaN。
@@ -402,7 +428,18 @@ assertStrengthColors(bar.listDialog.rows, "legion locate list");
 bar.closeListDialog(true);
 bar.showLegionMarchOrders();
 assertStrengthColors(bar.listDialog.rows, "legion march list");
-bar.closeListDialog(true);
+bar._sortListDialog(1); // 降序：3000 人的军团排第一，占位行不参与命令。
+bar.listDialog.onPick(9);
+assert.equal(bar.marchingOrder, null);
+bar.listDialog.onPick(0);
+assert.equal(bar.marchingOrder.legion, thresholdStrength);
+bar.click(400, 300, 0, { type: 'city', city: warningCity });
+assert.equal(bar.orderChoiceMenu.items.length, 2);
+assert.equal(thresholdStrength.target, undefined, '选中目的地不等于确认命令');
+bar.click(400, 300, 2);
+assert.equal(bar.listDialog, null);
+assert.equal(bar.marchingOrder, null);
+assert.equal(thresholdStrength.target, undefined);
 
 // 所有有表头的Canvas列表默认支持双向排序：数字按数值、文字按繁中排序，
 // 占位虚线始终留在末尾；第二次点击同一表头反向，选择保持绑定原row。
@@ -449,6 +486,20 @@ assert.equal(d.sortColumn, 0);
 assert.equal(d.sortDirection, -1);
 assert.equal(bar.hover(110, 108), true);
 assert.equal(d.headerHover, 0);
+const picked = [];
+d.onPickCell = (ri, ci) => picked.push([d.rows[ri], ci]);
+const firstY = d.py + d.top;
+for (let gap = 0; gap < 4; gap++) {
+  bar.hover(190, firstY + d.rowH + gap);
+  assert.equal(d.hover, -1);
+  assert.equal(bar.click(190, firstY + d.rowH + gap, 0), true);
+}
+assert.deepEqual(picked, [], '行间隙消费点击，但不选中');
+bar.hover(190, firstY + d.rowH + 4);
+assert.equal(d.hover, 1);
+assert.equal(d.hoverCol, 1);
+bar.click(190, firstY + d.rowH + 4, 0);
+assert.deepEqual(picked, [[d.rows[1], 1]], '双列命中取排序后的行');
 bar.closeListDialog(true);
 
 // 四相过渡与onDay待补日历期间，系统保存入口不可打开。

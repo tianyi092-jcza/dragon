@@ -5,7 +5,7 @@ import test from "node:test";
 globalThis.innerWidth = 640;
 globalThis.innerHeight = 400;
 
-const { GameBar } = await import("../web/src/ui/gamebar.js");
+const { drawGeneralCardBox } = await import("../web/src/ui/messagecard.js");
 
 const CHAR = 10;
 function stubCtx(drawn) {
@@ -26,9 +26,8 @@ function stubCtx(drawn) {
 
 function drawBox(lines, w = 304, h = 80) {
   const drawn = [];
-  const bar = Object.create(GameBar.prototype);
-  bar._drawWindow = (_ctx, px, py) => ({ x: px + 8, y: py + 8, w: w, h: h });
-  bar._drawGeneralCardBox(stubCtx(drawn), 100, 100, w, h, null, lines);
+  const frame = { drawWindow: (_ctx, px, py) => ({ x: px + 8, y: py + 8, w, h }) };
+  drawGeneralCardBox(frame, stubCtx(drawn), 100, 100, w, h, null, lines);
   return drawn;
 }
 

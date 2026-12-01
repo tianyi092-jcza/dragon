@@ -16,9 +16,10 @@ class ImageStub {
 }
 globalThis.Image = ImageStub;
 globalThis.fetch = async () => ({
+  ok: true,
   json: async () => ({ strings: Array.from({ length: 1023 }, () => []) }),
 });
-const { GameBar } = await import("../web/src/ui/gamebar.js");
+const { BudgetAudience, commitBudgetAudience } = await import("../web/src/ui/budgetaudience.js");
 
 function fixture() {
   return {
@@ -129,54 +130,28 @@ assert.equal(Math.floor(1000 / 128), 7, "0x3AE2/3AE4 budget byte");
 const budgetFaction = { money: 50000, gold: 50000 };
 const budgetGeneral = { idx: 0, assignment_budget: 0 };
 const budgetCity = { governor: 0 };
-const budgetHost = {
-  app: {
-    scenario: { factions: [budgetFaction] },
-    view: { draw() {} },
-  },
-  proposalAudience: {
-    type: "domestic-budget",
-    playerFaction: budgetFaction,
-    city: budgetCity,
-    advGen: budgetGeneral,
-    requestTalkBase: 278,
-    budgetRequested: 1000,
-  },
-  _budgetWorkerTalkIndex: GameBar.prototype._budgetWorkerTalkIndex,
-  _setProposalTimer(_delay, action) {
-    this.proposalAudience.timerAction = action;
-  },
-  _closeBudgetAudience() {
-    this.closed = true;
-  },
+let current = {
+  type: 'domestic-budget', playerFaction: budgetFaction, city: budgetCity, advGen: budgetGeneral,
+  requestTalkBase: 278, budgetRequested: 1000,
 };
-await GameBar.prototype._finishBudgetAudience.call(budgetHost, 1000, "accept");
+let closed = false;
+const budget = new BudgetAudience({view: {draw() {}}}, {
+  current: () => current,
+  schedule: (_ms, action) => { current.timerAction = action; },
+  close: () => { closed = true; },
+});
+await budget.answer(1000, 'accept');
 assert.equal(budgetFaction.money, 50000);
 assert.equal(budgetGeneral.assignment_budget, 0);
-assert.equal(budgetHost.proposalAudience.step, "budget_advisor_result");
-GameBar.prototype._commitBudgetAudience.call(
-  budgetHost,
-  budgetHost.proposalAudience,
-);
+assert.equal(current.step, "budget_advisor_result");
+commitBudgetAudience(current);
 assert.equal(budgetFaction.money, 49000);
 assert.equal(budgetGeneral.assignment_budget, 7);
 
-const staleBudgetHost = {
-  ...budgetHost,
-  closed: false,
-  proposalAudience: {
-    ...budgetHost.proposalAudience,
-    city: { governor: 1 },
-    advGen: { idx: 0, assignment_budget: 0 },
-  },
-};
-await GameBar.prototype._finishBudgetAudience.call(
-  staleBudgetHost,
-  1000,
-  "accept",
-);
-assert.equal(staleBudgetHost.closed, true);
-assert.equal(staleBudgetHost.proposalAudience.advGen.assignment_budget, 0);
+current = { ...current, city: { governor: 1 }, advGen: { idx: 0, assignment_budget: 0 } };
+await budget.answer(1000, 'accept');
+assert.equal(closed, true);
+assert.equal(current.advGen.assignment_budget, 0);
 
 process.stdout.write(
   "domestic budget event OK: 0x5715 request formula/filter, type4 dispatch, stale governor guard\n",

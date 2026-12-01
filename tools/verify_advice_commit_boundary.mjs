@@ -21,15 +21,26 @@ globalThis.fetch = async (url) => {
     const strings = Array.from({ length: 1023 }, (_, index) => [
       `TALK${index}`,
     ]);
-    return { json: async () => ({ strings }) };
+    return Response.json({ strings });
   }
-  return { json: async () => ({}) };
+  return Response.json({});
 };
 
 const { GameBar } = await import("../web/src/ui/gamebar.js");
+const { DEFAULT_WORLD } = await import("../web/src/content/worlddefinition.js");
 
 function flush() {
   return new Promise((resolve) => setImmediate(resolve));
+}
+
+async function reachFinalLine(bar) {
+  for (const step of ['greet', 'advisor_propose']) {
+    assert.equal(bar.proposalAudience?.step, step);
+    assert.equal(onlyTimer().timer.ms, 3000);
+    assert.equal(bar.click(0, 100, 0), true);
+    await flush();
+  }
+  assert.equal(bar.proposalAudience?.step, 'done');
 }
 
 function onlyTimer() {
@@ -117,6 +128,7 @@ function fixture({
     draw() {},
   };
   const app = {
+    world: { definition: DEFAULT_WORLD },
     scenario,
     clock,
     view,
@@ -133,7 +145,7 @@ function fixture({
   scheduled.clear();
   const { bar, clock, scenario, me, cities } = fixture();
   await bar.showRelocateCapitalAudience(cities[1]);
-  await bar._advanceToMonarchReaction();
+  await reachFinalLine(bar);
   assert.equal(bar.proposalAudience?.step, "done");
   assert.equal(me.capital, 0);
   assert.equal(scenario.capital, 0);
@@ -149,14 +161,19 @@ function fixture({
   assert.equal(scenario.trust, 210);
 }
 
-// Right-click on that final line uses the same commit boundary and executes once.
+// Public RMB must not advance a sequenced audience. LMB on the final line
+// takes the same return path as the timer, committing exactly once.
 {
   scheduled.clear();
   const { bar, scenario, me, cities } = fixture();
   await bar.showRelocateCapitalAudience(cities[1]);
-  await bar._advanceToMonarchReaction();
+  await reachFinalLine(bar);
   const [, stale] = [...scheduled.entries()][0];
-  bar._clickProposalAudience(0, 0, 2);
+  assert.equal(bar.click(0, 100, 2), true);
+  assert.equal(me.capital, 0);
+  assert.equal(scenario.trust, 200);
+  assert.equal(scheduled.size, 1);
+  assert.equal(bar.click(0, 100, 0), true);
   assert.equal(me.capital, 1);
   assert.equal(scenario.trust, 210);
   stale.callback();
@@ -168,7 +185,7 @@ function fixture({
   scheduled.clear();
   const { bar, clock, scenario, cities } = fixture({ betterRelocation: false });
   await bar.showRelocateCapitalAudience(cities[1]);
-  await bar._advanceToMonarchReaction();
+  await reachFinalLine(bar);
   assert.equal(scenario.trust, 180);
   assert.equal(clock.hold, true);
   const { id, timer } = onlyTimer();
@@ -179,11 +196,23 @@ function fixture({
   assert.equal(clock.hold, false);
 }
 
+// Title teardown while the portraits/TALK are loading must not install a timer.
+{
+  scheduled.clear();
+  const { bar, cities, me } = fixture();
+  const opening = bar.showRelocateCapitalAudience(cities[1]);
+  bar.resetScenarioUi();
+  await opening;
+  assert.equal(bar.proposalAudience, null);
+  assert.equal(scheduled.size, 0);
+  assert.equal(me.capital, 0);
+}
+
 // TALK64：已出阵君主使用3秒/右键统一关闭，期间保持暂停。
 {
   scheduled.clear();
   const { bar, clock } = fixture({ deploying: true });
-  await bar.showMonarchDeployAudience();
+  await bar.showAdviceMenu(); // TALK64 guards entry to all five proposals.
   assert.equal(
     bar.generalCard.lines
       .flat()
@@ -204,7 +233,7 @@ function fixture({
   scheduled.clear();
   const { bar, clock, scenario, me, monarch } = fixture();
   await bar.showMonarchDeployAudience();
-  await bar._advanceToMonarchReaction();
+  await reachFinalLine(bar);
   assert.equal(bar.proposalAudience?.step, "done");
   assert.equal(me.reserve_cav, 300);
   assert.equal(me.reserve_inf, 300);
@@ -235,7 +264,7 @@ function fixture({
   scheduled.clear();
   const { bar, clock, scenario, me, monarch } = fixture({ deployable: false });
   await bar.showMonarchDeployAudience();
-  await bar._advanceToMonarchReaction();
+  await reachFinalLine(bar);
   assert.equal(bar.proposalAudience?.step, "done");
   assert.equal(me.reserve_cav, 100);
   assert.equal(monarch.status, 0);

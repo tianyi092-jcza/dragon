@@ -54,9 +54,12 @@ const unit = () => {
 	const talkJs = readFileSync("web/src/game/talk.js", "utf8");
 	assert.ok(talkJs.includes("return 0x196 + (selector - 0x196) * 8 + (personality & 0xff);"), "personality arithmetic without modulo present");
 	evidence("unit-personality-no-mod-static", true, true);
-	const gamebar = readFileSync("web/src/ui/gamebar.js", "utf8");
-	evidence("unit-monarchTalkIdx-bounded-static", gamebar.split("(monarch?.talk_idx ?? monarch?.idx ?? 0) % 3").length - 1, 5);
-	evidence("unit-reasons-five-static", gamebar.split("reasonsItems: [").length - 1, 3);
+	const diplomatic = ["gamebar", "hostileproposal", "truceproposal", "assistanceproposal"].map(name => readFileSync(`web/src/ui/${name}.js`, "utf8")).join("\n");
+	const royal = readFileSync("web/src/ui/royalproposal.js", "utf8");
+	const selector = "(monarch?.talk_idx ?? monarch?.idx ?? 0) % 3";
+	evidence("unit-monarchTalkIdx-diplomatic", diplomatic.split(selector).length - 1, 3);
+	evidence("unit-monarchTalkIdx-royal-shared", royal.includes(selector), true);
+	evidence("unit-reasons-five-static", diplomatic.split("reasonsItems: [").length - 1, 3);
 	// Known-issue pins (ruling A: kept as-is, no skip, no modulo): 414..421 empties exactly
 	// 417..421, 73 empties across the full 414..669 personality walk. Any drift re-opens 8d.
 	evidence("unit-known-issue-414-421", JSON.stringify(empties(414, 421)), JSON.stringify([417, 418, 419, 420, 421]));

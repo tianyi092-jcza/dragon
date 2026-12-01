@@ -19,9 +19,9 @@ globalThis.fetch = async (url) => {
   if (String(url).endsWith("talk.json")) {
     const strings = Array.from({ length: 1023 }, () => []);
     strings[298] = ["\\1／\\2／\\3／\\4"];
-    return { json: async () => ({ strings }) };
+    return { ok: true, json: async () => ({ strings }) };
   }
-  return { json: async () => ({}) };
+  return { ok: true, json: async () => ({}) };
 };
 
 const { tickStrategicWarEvents } = await import("../web/src/game/ai.js");
@@ -56,6 +56,7 @@ const clock = {
   },
 };
 const app = {
+  world: { definition: (await import('../web/src/content/worlddefinition.js')).DEFAULT_WORLD },
   scenario,
   clock,
   view: { draw() {} },

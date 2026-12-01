@@ -62,7 +62,8 @@ const unit = () => {
 	assert.ok(trialapp.includes("playerFaction: chosen"), "explicit faction choice wired");
 	evidence("unit-faction-choice", true, true);
 	const gamebar = readFileSync("web/src/ui/gamebar.js", "utf8");
-	assert.ok(gamebar.includes("c.strategicSpeed = ((c.strategicSpeed ?? 2) + 1) % 5;"), "strategic speed cycle present");
+	const systemMenu = readFileSync("web/src/ui/systemmenu.js", "utf8");
+	assert.ok(systemMenu.includes("c.strategicSpeed = ((c.strategicSpeed ?? 2) + 1) % 5;"), "strategic speed cycle present");
 	assert.ok(gamebar.includes('["book", 432]'), "system menu toolbar icon present");
 	evidence("unit-speed-control", true, true);
 	const copyprofile = readFileSync("server/copyprofile.js", "utf8");

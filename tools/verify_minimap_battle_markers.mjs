@@ -93,8 +93,9 @@ const bar = fs.readFileSync(
   new URL("../web/src/ui/gamebar.js", import.meta.url),
   "utf8",
 );
-assert.doesNotMatch(bar, /_flashQueue|addMiniBattleFlash|blinkTargets|fxm|fym/);
-assert.match(bar, /minimapBattleMarkers\(sc, this\.app\.engagementFx\)/);
+const minimap = fs.readFileSync(new URL('../web/src/ui/gamebarminimap.js', import.meta.url), 'utf8');
+assert.doesNotMatch(bar + minimap, /_flashQueue|addMiniBattleFlash|blinkTargets|fxm|fym/);
+assert.match(minimap, /minimapBattleMarkers\(sc, app\.engagementFx\)/);
 process.stdout.write(
   "minimap battle markers OK: raw parity certificate, shared Web phase, selected/other squares, hold/end and read-only projection\n",
 );

@@ -14,7 +14,7 @@ globalThis.fetch = async (url) => {
   if (String(url).endsWith("talk.json")) {
     const strings = Array.from({ length: 1023 }, () => []);
     for (const index of [43, 44, 45, 47, 48, 49, 57])
-      strings[index] = [`TALK${index}`];
+      strings[index] = [String.raw`TALK${index}:\3/\1/\7`];
     return { ok: true, json: async () => ({ strings }) };
   }
   return { ok: true, json: async () => ({}) };
@@ -186,6 +186,55 @@ function fixture() {
   assert.equal(scenario.diplomacy[2][1] < 0x80, true);
 }
 
-process.stdout.write(
-  "negotiation message commit OK: truce/assistance settle only after 3s result close\n",
-);
+// Compatibility report path only. Drive both return boundaries with the real
+// card close handler and controlled timers. Native event consumers are separate.
+for (const assistance of [false, true]) {
+  for (const outcome of ['free', 'paid', 'refused', 'no-representative']) {
+    const { app, bar, scenario: sc, me, other, target } = fixture();
+    let rolls = 0;
+    app.originalRng.nextByte = () => { rolls++; return 0; };
+    const politics = outcome === 'paid' ? 1 : 0;
+    sc.generals[1].ability.politics = sc.generals[3].ability.politics = politics;
+    sc.diplomacy[1][0] = assistance ? 255 : 24;
+    sc.diplomacy[0][1] = assistance ? 255 : 24;
+    sc.diplomacy[1][2] = sc.diplomacy[2][1] = 128;
+    if (outcome === 'free' && !assistance) sc.diplomacy[1][0] = 100;
+    const lines = () => bar.generalCard.lines.flat().map(token => token.text).join('');
+    const relationBefore = structuredClone(sc.diplomacy);
+    const envoyName = '荀彧';
+    if (assistance) await bar.showAssistanceNegotiationResult({ allyFaction: other, targetFaction: target, envoyName });
+    else await bar.showTruceNegotiationResult({ targetFaction: other, envoyName });
+    assert.equal(lines(), 'TALK57:劉備/荀彧/');
+    assert.equal(rolls, 0);
+    // Change inputs while TALK57 is showing: the decision must not be cached.
+    if (outcome === 'no-representative') sc.generals[1].active = false;
+    if (outcome === 'refused') {
+      if (assistance) sc.diplomacy[1][0] = relationBefore[1][0] = 128;
+      else other.target_faction = me.idx;
+    }
+    fireOnlyTimer();
+    await flush();
+    assert.equal(rolls, outcome === 'no-representative' ? 0 : 1);
+    assert.deepEqual(sc.diplomacy, relationBefore);
+    assert.deepEqual([me.gold, other.gold, target.gold], [10000, 10000, 10000]);
+    if (outcome === 'no-representative') {
+      assert.equal(bar.generalCard, null); assert.equal(scheduled.size, 0); continue;
+    }
+    const paid = outcome === 'paid', accepted = outcome !== 'refused';
+    const amount = paid ? (assistance ? 2000 : 5000) : 0;
+    const talk = (assistance ? 47 : 43) + (!accepted ? 2 : paid ? 1 : 0);
+    assert.equal(lines(), `TALK${talk}:劉備//${paid ? `支付${amount}金` : ''}`);
+    // RMB closes the card and cancels the timer; settlement happens only once.
+    assert.equal(bar.click(100, 200, 2), true);
+    assert.equal(scheduled.size, 0);
+    assert.equal(rolls, 1);
+    assert.deepEqual([me.gold, other.gold, target.gold], [10000-amount, 10000+amount, 10000]);
+    if (!accepted) assert.deepEqual(sc.diplomacy, relationBefore);
+    else if (assistance) {
+      assert.equal(other.target_faction, target.idx);
+      assert.ok(sc.diplomacy[1][2] < 128 && sc.diplomacy[2][1] < 128);
+      assert.equal(sc.diplomacy[1][0], relationBefore[1][0]);
+    } else assert.ok(sc.diplomacy[0][1] >= 128 && sc.diplomacy[1][0] >= 128);
+  }
+}
+console.log('returning envoy reports: first close resolves, final close settles; both roles, all outcomes, no representative');

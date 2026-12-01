@@ -137,7 +137,7 @@ assert.deepEqual(fallback.rows[0].cells.slice(4, 7), ["0", "0", "0"]);
 
 // Expanding the list must not drag the 240px formation panel away from its
 // established screen position (old 480px list: 80 + 128 = 208).
-const layoutHarness = {
+const layoutHarness = Object.assign(Object.create(GameBar.prototype), {
   bx: 0,
   submenuOpen: true,
   listDialog: {
@@ -150,8 +150,8 @@ const layoutHarness = {
     titleBar: false,
     footer: null,
   },
-  formationDialog: { wTiles: 15, hTiles: 12 },
-  formationQuote: null,
-};
-GameBar.prototype._recalcListDialog.call(layoutHarness);
+});
+layoutHarness.initMenuWorkflows();
+layoutHarness.formation.dialog = { wTiles: 15, hTiles: 12 };
+layoutHarness._recalcListDialog();
 assert.equal(layoutHarness.formationDialog.ox, 208);

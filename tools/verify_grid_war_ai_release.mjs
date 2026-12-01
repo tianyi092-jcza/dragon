@@ -15,6 +15,7 @@ import { dispatch } from '../web/src/game/commands.js';
 import { setLegionDelegated } from '../web/src/game/legionmode.js';
 import { createStrategicBattleMethods } from '../web/src/app/battleflow.js';
 import { GameBar } from '../web/src/ui/gamebar.js';
+import { StrategicMessageQueue } from '../web/src/ui/strategicmessagequeue.js';
 import { EngagementPresentation } from '../web/src/render/engagementpresentation.js';
 import { minimapBattleMarkers } from '../web/src/render/minimapmarkers.js';
 
@@ -174,8 +175,9 @@ for (const playerFaction of [14, 0, 11]) {
     const before = taker.n_cities;
     const ticket = { completed: false };
     app._legionSlotBatch = { scenario: sc, clock: app.clock, ticket, running: true };
-    const queue = [];
-    app.gamebar = { enqueueTalkMessage: GameBar.prototype.enqueueTalkMessage, _strategicMessageQueue: queue, _drainStrategicMessages() {} };
+    const messages = new StrategicMessageQueue(app, { canPresent: () => false });
+    const queue = messages.pending;
+    app.gamebar = { enqueueTalkMessage: message => messages.enqueueTalk(message) };
     assert.equal(applyBattleResult(app, attacker, old, 'atk', null, null, null, null, null, null, null,
       { defenders: [], strategicRng: app.originalRng }), 'capital-suspended');
     assert.notEqual(owner.capital, old.idx);
@@ -282,8 +284,9 @@ for (const playerFaction of [14, 0, 11]) {
     app._legionSlotBatch = { scenario: sc, clock: app.clock, ticket, running: true };
     column.engagementCountdown = 1;
     app.originalRng = { nextByte: () => 127 };
-    const queue = [];
-    app.gamebar = { enqueueTalkMessage: GameBar.prototype.enqueueTalkMessage, _strategicMessageQueue: queue, _drainStrategicMessages() {} };
+    const messages = new StrategicMessageQueue(app, { canPresent: () => false });
+    const queue = messages.pending;
+    app.gamebar = { enqueueTalkMessage: message => messages.enqueueTalk(message) };
     let finish;
     app.playDelegatedEngage = (_, cb) => { finish = cb; return true; };
     assert.equal(resolveGridMarchContact(app, column, hit), 'suspended');

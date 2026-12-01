@@ -493,29 +493,19 @@ const app = {
       this.gamebar.miniOpen = false;
       this.gamebar.resOpen = false;
       this.gamebar.selFaction = null;
-      this.gamebar.settingsOpen = false;
-      this.gamebar.settingsHover = -1;
-      this.gamebar.systemSaveDialog = null;
-      this.gamebar.systemLoadDialog = null;
-      this.gamebar.systemLoadConfirmDialog = null;
-      this.gamebar.exitConfirmDialog = null;
+      this.gamebar.resetSystemDialogs();
       this.gamebar.selectedSubmenu = null;
       this.gamebar.selectedCity = null;
       this.gamebar.listDialog = null;
-      this.gamebar.cityCard = null;
-      this.gamebar.generalCard = null;
-      this.gamebar.formationDialog = null;
-      this.gamebar.formationQuote = null;
-      this.gamebar.financeDialog = null;
-      this.gamebar.keypadDialog = null;
+      this.gamebar.cityInspection.reset();
+      this.gamebar.formation.reset();
+      this.gamebar.resetFinanceDialogs();
       this.gamebar.baseMenu = null;
       this.gamebar.personnelMenu = null;
       this.gamebar.adviceMenu = null;
       this.gamebar.closeProposalAudience?.();
       this.gamebar.legionMenu = null;
-      this.gamebar.marchingOrder = null;
-      this.gamebar.orderChoiceMenu = null;
-      this.gamebar.choiceDialog = null;
+      this.gamebar.march.reset();
       this.gamebar.hoverAct = null;
       this.gamebar.syncClock();
     } else if (this.clock) {
@@ -1031,17 +1021,7 @@ attachInput(app.view, {
     }
 
     if (target?.type === "city") {
-      const city = target.city;
-      app.view.selectedCity = city;
-      // 點據點按規則格上的軍團開選單，不用上一格插值或行軍目標判定駐軍。
-      const g = sc.legions.find(L => !L.dead && L._active !== false && L.faction != null && L.x === city.x && L.y === city.y);
-      if (g) {
-        app.gamebar.showGarrisonChoice(city, g);
-      } else {
-        app.gamebar.showCityCard(city);
-      }
-      app.gamebar.syncClock();
-      app.view.draw();
+      app.gamebar.cityInspection.inspect(target.city);
       return;
     }
 

@@ -67,6 +67,7 @@ function fixture() {
   });
   app.gamebar = Object.create(GameBar.prototype);
   app.gamebar.app = app;
+  app.gamebar.initMenuWorkflows();
   // These cursor tests treat each aggregate as a single completion. The
   // separate real-FIFO test below exercises both visible messages.
   // Deliberately leave views inactive: the batch itself must hold.
@@ -256,14 +257,11 @@ test("real GameBar FIFO waits for each return's personality before resuming slot
   });
   const shown = [];
   bar.enqueueTalkMessage = GameBar.prototype.enqueueTalkMessage;
-  bar._strategicMessageQueue = [];
   bar._scenarioUiGeneration = 1;
   /** @type {Promise<void>} */
   let draining = Promise.resolve();
-  bar._drainStrategicMessages = function () {
-    draining = GameBar.prototype._drainStrategicMessages.call(this);
-    return draining;
-  };
+  const drain = bar.strategicMessages.drain.bind(bar.strategicMessages);
+  bar.strategicMessages.drain = () => (draining = drain());
   bar.showGeneralMessageDialog = async (gen, text, onClose) => {
     shown.push({ gen, text, onClose });
   };

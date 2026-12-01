@@ -147,6 +147,58 @@ function fixture() {
   assert.equal(scheduled.has(bTimerId), false);
 }
 
+// Reentrant enqueue from a rule continuation appends after existing waiters.
+// Until the callback has returned, even an explicit drain may not dispatch them.
+{
+  scheduled.clear();
+  const { bar, clock, holdStates } = fixture();
+  bar.enqueueStrategicMessage({ text: 'A', onClose() {
+    bar.enqueueStrategicMessage({ text: 'C' });
+    bar._drainStrategicMessages();
+    assert.equal(bar.generalCard, null);
+    assert.equal(clock.hold, true);
+  } });
+  bar.enqueueStrategicMessage({ text: 'B' });
+  bar.closeGeneralCard();
+  assert.equal(bar.generalCard.lines[0], 'B');
+  bar.closeGeneralCard();
+  assert.equal(bar.generalCard.lines[0], 'C');
+  assert.ok(holdStates.every(Boolean), 'no transient release between messages');
+  bar.closeGeneralCard();
+  assert.equal(clock.hold, false);
+}
+
+// List detail has no automatic close. Replacing a timed notice must not run its
+// continuation; the successor opened from an explicit close owns its own timer.
+{
+  scheduled.clear();
+  const { bar, app } = fixture();
+  const gen = app.scenario.generals[0];
+  bar.listDialog = { px: 40, py: 50, w: 400, h: 220, selectedRow: 2 };
+  const closed = [];
+  await bar.showNpcMessageDialog({ lines: ['old'], onClose: () => closed.push('old') });
+  const stale = dueTimer()[1].callback;
+  await bar.showGeneralCard(gen);
+  stale();
+  assert.strictEqual(bar.generalCard.gen, gen);
+  assert.deepEqual([bar.generalCard.px, bar.generalCard.py], [160, 154]);
+  await bar.showGeneralMessageDialog(gen, 'new', () => {
+    closed.push('new');
+    void bar.showNpcMessageDialog({ lines: ['next'], autoClose: 0 });
+  });
+  assert.deepEqual([bar.generalCard.px, bar.generalCard.py], [128, 126]);
+  const staleNew = dueTimer()[1].callback;
+  bar.closeGeneralCard();
+  staleNew();
+  assert.equal(bar.listDialog.selectedRow, -1);
+  assert.deepEqual(closed, ['new']);
+  assert.deepEqual(bar.generalCard.lines, ['next']);
+  assert.equal(scheduled.size, 0);
+  assert.equal(await bar.showNpcMessageDialog({ lines: [[{ text: '  ' }]], onClose: () => closed.push('empty') }), false);
+  assert.deepEqual(closed, ['new', 'empty']);
+  assert.deepEqual(bar.generalCard.lines, ['next']);
+}
+
 // 已确认TALK索引的规则消息使用同一FIFO并按占位符格式化。
 {
   scheduled.clear();
@@ -258,7 +310,7 @@ function fixture() {
   scheduled.clear();
   const { app, bar, clock } = fixture();
   let commits = 0;
-  const opened = await bar._showIncomingDiplomacyRequest({
+  bar.enqueueIncomingDiplomacyRequest({
     type: "incoming-assistance",
     requesterFaction: app.scenario.factions[1],
     targetFaction: app.scenario.factions[1],
@@ -267,10 +319,8 @@ function fixture() {
       commits++;
     },
   });
-  assert.equal(opened, true);
-  bar._strategicMessageActive = true;
-  bar._clockHoldRequested = true;
-  bar.syncClock();
+  await flush();
+  assert.equal(bar._strategicMessageActive, true);
   assert.equal(bar.proposalAudience.step, "incoming_diplomacy_choice");
   await bar._finishIncomingDiplomacy("accept");
   assert.equal(bar.proposalAudience.step, "incoming_diplomacy_result");
@@ -293,7 +343,7 @@ function fixture() {
   scheduled.clear();
   const { app, bar, clock } = fixture();
   let commits = 0;
-  const opened = await bar._showIncomingDiplomacyRequest({
+  bar.enqueueIncomingDiplomacyRequest({
     type: "incoming-truce",
     requesterFaction: app.scenario.factions[1],
     targetFaction: app.scenario.factions[1],
@@ -302,16 +352,72 @@ function fixture() {
       commits++;
     },
   });
-  assert.equal(opened, true);
-  bar._strategicMessageActive = true;
-  bar._clockHoldRequested = true;
-  bar.syncClock();
+  await flush();
+  assert.equal(bar._strategicMessageActive, true);
   assert.equal(bar.proposalAudience.step, "incoming_diplomacy_choice");
   bar.click(0, 0, 2);
   await flush();
   assert.equal(bar.proposalAudience?.step, "incoming_diplomacy_choice");
   assert.equal(commits, 0);
   assert.equal(clock.hold, true);
+}
+
+// Public routing: the decision returns dialogue now, onResolve only on result close.
+// Native decision is a probe (the native rule itself has its own byte tests).
+for (const [type, choice, native, expectedFee] of [
+  ['incoming-truce', 'accept', false, 0],
+  ['incoming-assistance', 'refuse', false, 0],
+  ['incoming-truce', 'pay', false, 750],
+  ['incoming-assistance', 'pay', true, 0],
+  ['incoming-truce', 'pay', true, 30000],
+]) {
+  scheduled.clear();
+  const {app, bar, clock} = fixture();
+  const decisions = [], commits = [];
+  app.originalRng = {nextByte() { decisions.push('rng'); return 0; }};
+  const outcome = choice === 'refuse' ? 2 : expectedFee ? 1 : 0;
+  bar.enqueueIncomingDiplomacyRequest({type, requesterFaction:app.scenario.factions[1],
+    targetFaction:type === 'incoming-assistance' ? {idx:2, monarch:'孫權'} : null,
+    result:{outcome:2, goldRequired:750}, onResolve:(...args) => commits.push(args),
+    nativeDecision:native ? {personality:4, resolveChoice(c, fee) {
+      decisions.push([c,fee]); return {outcome,fee,responseTalk:380};
+    }} : null,
+  });
+  bar.enqueueStrategicMessage({text:'NEXT'});
+  await flush();
+  const p = bar.proposalAudience;
+  p.reasonsRect = {x:80,y:100,w:120,h:90,items:['答應','提示金額','拒絕']};
+  const y = choice === 'accept' ? 115 : choice === 'pay' ? 145 : 175;
+  bar.click(90,y,2);
+  assert.equal(p.step,'incoming_diplomacy_choice');
+  assert.deepEqual(decisions,[]);
+  bar.click(90,y,0);
+  if (choice === 'pay') {
+    const k = bar.keypadDialog;
+    assert.equal(k.val,native ? 0 : 750);
+    if (expectedFee === 30000) bar.click(k.ox+120,k.oy+65,0);
+    bar.click(k.ox+120,k.oy+88,2);
+    assert.equal(bar.keypadDialog,k);
+    assert.deepEqual(decisions,[]);
+    bar.click(k.ox+120,k.oy+88,0);
+    assert.equal(bar.keypadDialog,null);
+  }
+  await flush();
+  assert.equal(p.step,'incoming_diplomacy_result');
+  assert.deepEqual(decisions,native ? [[choice,expectedFee]] : ['rng']);
+  bar.click(90,y,2);
+  assert.equal(bar.proposalAudience,p);
+  assert.deepEqual(commits,[]);
+  assert.equal(clock.hold,true);
+  const [id] = dueTimer(3000);
+  if (choice === 'refuse' || expectedFee === 30000) fireTimer(id);
+  else bar.click(90,y,0);
+  await flush();
+  assert.deepEqual(commits,[[outcome,expectedFee]]);
+  assert.equal(bar.generalCard.lines[0],'NEXT');
+  assert.equal(clock.hold,true);
+  bar.closeGeneralCard();
+  assert.equal(clock.hold,false);
 }
 
 process.stdout.write(

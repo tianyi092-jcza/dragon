@@ -14,7 +14,8 @@ import {
   originalSubtractFunds563B,
 } from "../web/src/game/navigation/originalmonthlyfiscal.js";
 import { processMonthlyFiscalSettlement } from "../web/src/game/ai.js";
-import { GameBar } from "../web/src/ui/gamebar.js";
+import { NumberKeypad } from "../web/src/ui/numberkeypad.js";
+import { FinanceMenu } from "../web/src/ui/financemenu.js";
 import { assertNativeMonthlyPolicy } from "../web/src/game/nativemonthlypolicy.js";
 import { performScenarioMonthlyPolicyActivation } from "../web/src/game/navigation/scenariomonthlypolicy.js";
 import { distLevel, getFinancePanelData, monthlySettlement } from "../web/src/game/economy.js";
@@ -61,13 +62,30 @@ function fixture() {
   return { sc, faction };
 }
 
-test("keypad confirmation survives JSON and 53A6; next settlement credits all three player pools", () => {
+test("keypad confirmation survives JSON and 53A6; next settlement credits all three player pools", (t) => {
   const { sc, faction } = fixture();
   sc.player_faction = 13;
   sc.nativePlayerFactionPointer = 13 * 0x40;
   sc.nativeMonthlyPolicy.bytes[9] = 0xab;
-  for (const [type,val] of [["tax",25],["cav",109],["arc",209],["inf",309]])
-    GameBar.prototype._clickKeypadDialog.call({ app: { scenario: sc, view: { draw() {} } }, keypadDialog: { type,val,ox:0,oy:0 }, closeKeypadDialog() {} },110,84);
+  globalThis.innerHeight = 768;
+  t.after(() => { delete globalThis.innerHeight; });
+  const keypad = new NumberKeypad(() => {}, () => {});
+  const menu = new FinanceMenu({ scenario: sc, view: { draw() {} } }, keypad);
+  menu.dialog = { ox: 0, oy: 0 };
+  for (const [dy,type,val] of [[70,'tax',25],[86,'cav',109],[101,'arc',209],[116,'inf',309]]) {
+    menu.click(232, 8 + dy, 0);
+    const k = keypad.dialog;
+    assert.equal(k.type, type);
+    const press = (c,r) => keypad.click(k.ox + 9 + c*24, k.oy + 33 + r*24);
+    press(4,0); // 取消 clears without closing
+    for (const digit of String(val)) {
+      const index = '789 456 123'.indexOf(digit);
+      if (digit === '0') press(3,1); else press(index % 4, Math.floor(index / 4));
+    }
+    assert.equal(k.val, val);
+    press(4,2);
+    assert.equal(keypad.dialog, null);
+  }
   assertNativeMonthlyPolicy(JSON.parse(JSON.stringify(sc)));
   assert.equal(sc.nativeMonthlyPolicy.bytes[9], 0xab);
   assert.equal(sc.next_tax, 25);

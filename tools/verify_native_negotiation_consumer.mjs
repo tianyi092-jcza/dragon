@@ -195,6 +195,9 @@ test("inactive neutral events consume only the normal event cursor prefix", () =
   ]) {
     const f = fixture({ player: 17 }); f.rows[0][0] = 127; f.slots[0] = event;
     const expected = structuredClone(f.scenario);
+    // A legacy wheel without the Web schedule materializes the canonical empty
+    // epoch on its first tick. No scheduled entry or slot metadata may be added.
+    expected.strategicEventSchedule = { version: 1, epoch: 0, entries: [], meta: [] };
     expected._strategicEventCursor = 1; expected._strategicEventDivider = 10; // Scenario slot index; original D20 advances four bytes.
     assert.equal(tickStrategicWarEvents(f.app), true);
     assert.deepEqual(f.scenario, expected);

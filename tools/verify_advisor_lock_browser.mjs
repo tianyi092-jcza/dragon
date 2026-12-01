@@ -111,24 +111,26 @@ try {
   }));
   assert.equal(barOpen.open, true);
   assert.equal(barOpen.selected, null);
-  await page.screenshot({ path: join(output, "advisor_bar_open.png") });
   // Minimap navigation with the bar open but nothing selected (baseline).
   const nav = await page.evaluate(() => {
     const bar = window.__app.gamebar;
-    const rect = bar.panelRect("mini");
-    // Use the actual map box, not the external frame/nameplate dimensions.
-    return {
-      x: rect.mapBox.x + rect.mapBox.w * 0.6,
-      y: rect.mapBox.y + rect.mapBox.h * 0.6,
-      cam: { ...window.__app.view.cam },
-    };
+    const {mapBox, transform} = bar.panelRect("mini");
+    const cam = window.__app.view.cam;
+    // Two interior destinations, away from the camera clamps. Clicking the
+    // current center cannot distinguish a consumed click from navigation.
+    const targets = [0.6, 0.4].map(ratio => {
+      const x = Math.round(mapBox.x + mapBox.w * ratio), y = Math.round(mapBox.y + mapBox.h * ratio);
+      const [wx, wy] = transform.displayToWorld(x, y);
+      return { x, y, cameraX: innerWidth / 2 - wx * cam.scale, cameraY: innerHeight / 2 - wy * cam.scale };
+    });
+    if (Math.hypot(cam.x - targets[0].cameraX, cam.y - targets[0].cameraY) < 10) targets.reverse();
+    return { ...targets[0], locked: targets[1], cam: { ...cam } };
   });
   await page.mouse.click(nav.x, nav.y);
   const afterBaseNav = await page.evaluate(() => ({ ...window.__app.view.cam }));
-  assert.ok(
-    afterBaseNav.x !== nav.cam.x || afterBaseNav.y !== nav.cam.y,
-    "minimap click must navigate with nothing selected",
-  );
+  assert.deepEqual([afterBaseNav.x, afterBaseNav.y], [nav.cameraX, nav.cameraY],
+    `unlocked minimap click ${nav.x},${nav.y} from ${nav.cam.x},${nav.cam.y}`);
+  await page.screenshot({ path: join(output, "advisor_bar_open.png") });
   tlog(
     `minimap nav unselected: cam (${nav.cam.x},${nav.cam.y}) -> (${afterBaseNav.x},${afterBaseNav.y})`,
   );
@@ -173,7 +175,8 @@ try {
   // Modal rule: with the 據點二级菜单 open, minimap clicks are consumed
   // (baseMenu branch returns true outside its rect) — no navigation.
   const lockedCam = { ...selected.cam };
-  await page.mouse.click(nav.x, nav.y);
+  assert.notDeepEqual([lockedCam.x, lockedCam.y], [nav.locked.cameraX, nav.locked.cameraY]);
+  await page.mouse.click(nav.locked.x, nav.locked.y);
   const afterLockedNav = await page.evaluate(() => ({
     cam: { ...window.__app.view.cam },
     baseMenu: !!window.__app.gamebar.baseMenu,

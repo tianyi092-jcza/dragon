@@ -491,7 +491,6 @@ for (const defending of [false, true]) {
   Object.assign(bar, {
     layout() {},
     syncClock() {},
-    settingsOpen: true,
     app: {
       battleView: view,
       view: {
@@ -501,6 +500,8 @@ for (const defending of [false, true]) {
       },
     },
   });
+  bar.initMenuWorkflows();
+  bar.settingsOpen = true;
   bar.click(9999, 9999, 2);
   assert.equal(settingsDraws, 1);
   assert.ok(visible.every(Boolean));

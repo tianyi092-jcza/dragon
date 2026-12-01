@@ -131,6 +131,29 @@ function fixture() {
   return { bar, clock, player, target, governor, envoy, city, scenario };
 }
 
+// Shared keypad routing only: both incoming audiences must close their input
+// before handing the selected amount back to the still-held conversation.
+for (const type of ['incoming-truce', 'incoming-assistance']) {
+  const { bar, clock } = fixture();
+  bar.proposalAudience = { type, step: 'incoming_diplomacy_choice', incomingResult: { goldRequired: 750 } };
+  choiceRect(bar);
+  const payments = [];
+  bar._finishIncomingDiplomacy = (choice, amount) => {
+    assert.equal(bar.keypadDialog, null);
+    assert.equal(clock.hold, true);
+    payments.push([choice, amount]);
+  };
+  bar.click(10, 35, 0);
+  const k = bar.keypadDialog;
+  assert.equal(k.val, 750);
+  bar.click(k.ox + 120, k.oy + 65, 0); // 最大
+  bar.click(k.ox + 120, k.oy + 88, 2);
+  assert.equal(bar.keypadDialog, k);
+  assert.deepEqual(payments, []);
+  bar.click(k.ox + 120, k.oy + 88, 0);
+  assert.deepEqual(payments, [['pay', 30000]]);
+}
+
 // 通用系统消息拒绝空文本，不能先绘制只有NPC头像的空壳窗口。
 {
   scheduled.clear();
@@ -430,6 +453,27 @@ function fixture() {
   assert.equal(bar.proposalAudience, null);
   assert.equal(player.money, 50000);
   assert.equal(scenario.envoys[1].budget, 0);
+}
+
+// A queued native report whose fixed worker no longer exists must clear its own
+// continuation without opening a dialogue or discarding the next FIFO message.
+for (const type of ['domestic', 'envoy']) {
+  scheduled.clear();
+  const { bar, player, clock } = fixture();
+  const calls = [];
+  const report = { requested: 900, nativeGeneral: 99,
+    nativeBudget: { commit: (...args) => calls.push(args) } };
+  if (type === 'domestic') bar.enqueueDomesticBudgetReport({ ...report, cityIdx: 0 });
+  else bar.enqueueEnvoyBudgetReport({ ...report, targetIdx: 1 });
+  bar.enqueueStrategicMessage({ text: 'NEXT' });
+  await flush();
+  assert.deepEqual(calls, [[0, 2]]);
+  assert.equal(bar.proposalAudience, null);
+  assert.equal(bar.generalCard.lines[0], 'NEXT');
+  assert.equal(player.money, 50000);
+  assert.equal(clock.hold, true);
+  bar.closeGeneralCard();
+  assert.equal(clock.hold, false);
 }
 
 // 同批三连串行：内政type4 → 外交type5 → 普通消息；一次只派一条，前一条未关闭后两条必须排队，hold 全程保持。

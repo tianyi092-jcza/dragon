@@ -31,14 +31,14 @@ for (const period of [2, 3]) {
 }
 // The actual minimap route producer must share the big-map segment phase,
 // including fractional updates, rather than restarting at each clock substep.
-const mini = {
-  app: { view, scenario: { player_faction: 0, factions: [{ idx: 0 }], cities: [], legions: [] } },
-  imgs: {}, _banner() {}, panelRect: () => ({ frame: { x: 0, y: 0 }, w: 192, h: 128,
+const mini = Object.assign(Object.create(GameBar.prototype), {
+  app: { view, scenario: { player_faction: 0, factions: [{ idx: 0, monarch: '測試' }], cities: [], legions: [] } },
+  imgs: {}, panelRect: () => ({ frame: { x: 0, y: 0 }, w: 192, h: 128,
     mapBox: { x: 0, y: 0, w: 192, h: 128 },
     transform: { scale: 1 / 32, rect: { x: 0, y: 0 }, worldToDisplay: (x, y) => [x / 32, y / 32] } }),
-};
+});
 const miniStarts = [];
-const miniCtx = { fillRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {},
+const miniCtx = { measureText: () => ({width: 12}), fillText() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {},
   moveTo: (x, y) => miniStarts.push([x, y]), lineTo() {}, stroke() {} };
 globalThis.innerWidth = 1024; globalThis.innerHeight = 768;
 mini.app.clock = view.app.clock;

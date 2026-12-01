@@ -59,6 +59,7 @@ const mockView = {
   hoverTarget: null,
 };
 const mockApp = {
+  world: { definition: { assets: { minimap: { base: 'test-base.png', large: 'test-large.png' } } } },
   clock: mockClock,
   view: mockView,
   hud: { dialogCount: 0 },

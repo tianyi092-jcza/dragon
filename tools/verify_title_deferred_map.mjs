@@ -23,7 +23,7 @@ assert.doesNotMatch(
   /app\.setScenario\(0\)/,
   "标题阶段不得装配默认章节作为地图背景",
 );
-assert.match(main, /await app\.startMenu\.show\(\)/);
+assert.match(main, /await app\.startMenu\.show\(formalEntry \? 0 : undefined\)/);
 assert.match(main, /async ensureGameAssets\(\)/);
 assert.match(main, /await this\.ensureGameAssets\(\)/);
 assert.match(main, /this\.gameStarted = true/);
@@ -45,19 +45,19 @@ assert.match(
   /onWheel:\s*\(e\)\s*=>\s*\{[\s\S]*?if \(!app\.gameStarted \|\| !app\.scenario\) return;[\s\S]*?gamebar\?\.wheel/,
   "标题阶段全局滚轮不得穿透到战略GameBar",
 );
-assert.match(menu, /await this\.app\.beginNewGame\(idx, f, adv\)/);
+assert.match(menu, /await this\.withLoading\([^\n]+\(\) => this\.app\.beginNewGame\(idx, f, adv\)\)/);
 assert.match(menu, /await this\.app\.beginSavedGame\(slot\)/);
 assert.doesNotMatch(assets, /Object\.fromEntries\([\s\S]*map_tiles_/);
 assert.match(assets, /export function loadSeasonTile\(season, definition = DEFAULT_WORLD\)/);
-assert.match(main, /world\.loadSeason\(SEASONS\[i\]\)/);
+assert.match(main, /world\.loadSeason\(SEASONS\[i\], day\)/);
 assert.match(mapview, /if \(this\.app && !this\.app\.gameStarted\) return;/);
 const gamebar = await fs.readFile(
   new URL("../web/src/ui/gamebar.js", import.meta.url),
   "utf8",
 );
 assert.match(gamebar, /resetScenarioUi\(\)/);
-assert.match(gamebar, /this\._strategicMessageQueue\.length = 0/);
-assert.match(gamebar, /clearTimeout\(this\._generalCardTimer\)/);
+assert.match(gamebar, /this\.strategicMessages\.reset\(\)/);
+assert.match(gamebar, /this\.messageCard\.discard\(\)/);
 
 process.stdout.write(
   "title deferred map OK: native opening, no default scenario; background until confirmed new/load game\n",

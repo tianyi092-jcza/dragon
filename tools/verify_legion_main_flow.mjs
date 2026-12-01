@@ -111,6 +111,7 @@ function fixture() {
   });
   app.gamebar = Object.create(GameBar.prototype);
   app.gamebar.app = app;
+  app.gamebar.initMenuWorkflows();
   app.gamebar.enqueueTalkMessage = (message) => messages.push(message);
   const controls = {};
   const bindings = {

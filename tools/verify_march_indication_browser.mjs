@@ -375,7 +375,7 @@ try {
   assert.deepEqual(forbidden, []);
   assert.equal(campaign.end, "CAPTURED", "a day/modal cap must not be reported as successful capture coverage");
   const hashes = {};
-  for (const path of ["tools/verify_march_indication_browser.mjs", "tools/browser_test_server.mjs", "web/src/ui/gamebar.js", "web/src/ui/mappanellayout.js", "web/src/content/builtinresources.generated.js"]) {
+  for (const path of ["tools/verify_march_indication_browser.mjs", "tools/browser_test_server.mjs", "web/src/ui/gamebar.js", "web/src/ui/marchorders.js", "web/src/ui/legionroster.js", "web/src/game/playermarch.js", "web/src/ui/mappanellayout.js", "web/src/content/builtinresources.generated.js"]) {
     hashes[path] = createHash("sha256").update(readFileSync(new URL("../" + path, import.meta.url))).digest("hex");
   }
   writeFileSync(join(output, "receipt.json"), JSON.stringify({ caseId: "M-04-M-05-march-indication-capture",
