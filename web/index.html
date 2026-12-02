@@ -36,6 +36,33 @@
       body.game-active #cv {
         display: block;
       }
+      .player-restore-layer:not([hidden]) {
+        position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center;
+      }
+      .player-restore {
+        position: relative; isolation: isolate; box-sizing: border-box;
+        width: min(320px, 100vw); height: min(256px, 100vh); padding: 8px;
+        display: flex; flex-direction: column; background: #12233c; color: white;
+      }
+      .player-restore > canvas {
+        position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; image-rendering: pixelated;
+      }
+      .player-restore h2 {
+        margin: 0 4px 1px; border-bottom: 1px solid white; text-align: center;
+        font: 300 18px/26px Oswald, serif; white-space: pre;
+      }
+      .player-restore p { margin: 4px 8px; }
+      .player-restore p:empty { display: none; }
+      .restore-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: #4a7828 #222; }
+      .restore-rows button {
+        display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer;
+      }
+      .restore-rows canvas { display: block; width: 100%; height: 50px; }
+      .player-restore footer { display: flex; justify-content: flex-end; gap: 8px; margin: 0 8px; }
+      .player-restore footer button {
+        border: 0; padding: 0; background: transparent; color: white; font: inherit; font-size: 14px; line-height: 18px; cursor: pointer;
+      }
+      .player-restore button:focus-visible { outline: 1px solid white; outline-offset: -1px; }
       /* Opening background and controls are layered by intro/styles.css. */
       body.game-active #titlebg {
         display: none;

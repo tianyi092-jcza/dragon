@@ -29,7 +29,20 @@ export async function verifyChapterWorldBrowser({origin,transport,gameId,ids,cit
       await page.waitForFunction(()=>window.__dragonApp?.startMenu?._onClick && !document.querySelector('.player-public-catalog').hidden);
       await page.getByLabel('選擇遊戲').selectOption(gameId);await click(302,mode==='new'?176:200);
       if(mode==='load') {
-        try {await page.locator(`[data-save-slot="${slots[i]}"]`).click();}
+        try {
+          const dialog = page.getByRole('dialog', {name:'正式讀檔'});
+          const record = dialog.locator(`[data-save-slot="${slots[i]}"]`);
+          await record.waitFor();
+          const box = await dialog.boundingBox(), viewport = page.viewportSize();
+          assert.equal(box.width,320); assert.equal(box.height,256);
+          assert.ok(Math.abs(box.x + 160 - viewport.width / 2) <= 1 && Math.abs(box.y + 128 - viewport.height / 2) <= 1);
+          assert.equal(await dialog.locator('h2').textContent(),'LOAD  DATA');
+          await page.waitForFunction(() => document.querySelector('.player-restore > canvas')?.getContext('2d').getImageData(16,16,1,1).data[3] === 255);
+          const dateColor = () => record.locator('canvas').evaluate(node => [...node.getContext('2d').getImageData(170,26,1,1).data].join(','));
+          await page.mouse.move(1,1); assert.equal(await dateColor(), '80,144,64,255');
+          await record.hover(); assert.equal(await dateColor(), '98,170,78,255');
+          await record.click();
+        }
         catch(e){console.error('title restore',slots,await page.locator('body').innerText(),errors);throw e;}
       }
       else {

@@ -2,7 +2,8 @@ import { clickSfx, warnSfx } from "../core/speaker.js";
 import { saveChoices } from "../core/savecatalog.js";
 import { canSnapshotState } from "../game/savegame.js";
 import { withLoading } from "./loading.js";
-import { FONT, GOLD } from "./gamebarstyle.js";
+import { FONT } from "./gamebarstyle.js";
+import { drawSaveRecordRow } from "./saverecordrow.js";
 import { drawReliefButton } from "./reliefbutton.js";
 
 export class SaveLoadMenu {
@@ -477,9 +478,6 @@ export class SaveLoadMenu {
     // Four visible rows; storage capacity is independent of this viewport.
     const startSlotY = inner.y + 28;
     const slotStep = 50;
-    const btnW = 140;
-    const btnH = 20;
-    const btnX = inner.x + inner.w - btnW - (d.rows.length > 4 ? 22 : 8);
     const scroll = d.scroll ?? 0;
     if (d.rows.length > 4) {
       const trackX = inner.x + inner.w - 12;
@@ -493,32 +491,7 @@ export class SaveLoadMenu {
 
     d.rows.slice(scroll, scroll + 4).forEach((row, i) => {
       const sy = startSlotY + i * slotStep;
-      const isSlotHover = i + scroll === d.hover;
-
-      // 槽位高亮
-      if (isSlotHover) {
-        ctx.fillStyle = "rgba(40, 80, 20, 0.45)";
-        ctx.fillRect(inner.x + 4, sy, inner.w - 8, slotStep - 2);
-      }
-
-      // 第一行：第X章势力：XX  军师：XXX
-      ctx.font = FONT;
-      ctx.fillStyle = row.played ? GOLD : "#888888";
-      ctx.textBaseline = "top";
-      ctx.fillText(row.infoText, inner.x + 8, sy + 3);
-
-      // 第二行右侧：绿底 3D 浮雕日期按钮
-      const by = sy + 22;
-      drawReliefButton(
-        ctx,
-        btnX,
-        by,
-        btnW,
-        btnH,
-        row.dateStr,
-        isSlotHover,
-        true, // 使用 Oswald 优雅数字字体
-      );
+      drawSaveRecordRow(ctx, inner.x, sy, inner.w, row, i + scroll === d.hover, d.rows.length > 4);
     });
   }
 }

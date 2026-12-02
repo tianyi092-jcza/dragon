@@ -1,5 +1,7 @@
 // Title-only restore chooser. Confirmed older releases are cleared automatically;
 // unknown/corrupt records are not treated as version updates. No migration.
+import { loadCloudFrameImages, paintCloudWindow } from './cloudframe.js';
+import { drawSaveRecordRow } from '../ui/saverecordrow.js';
 import { loadPlayerChapters, admitPlayerChapter, chapterManifestDigest } from './playerchapters.js';
 import { loadPlayerPack } from './playerpack.js';
 import { createPlayerEnvironment } from './playerenvironment.js';
@@ -16,11 +18,15 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     throw new TypeError('restore root, reader, game store and explicit pack policy required');
   const selected = structuredClone(selection), document = root.ownerDocument;
   const make = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
-  const host = make('section'), heading = make('h2', '讀取存檔'), message = make('p'), rows = make('div');
+  const layer = make('div'), frame = make('canvas'), host = make('section'), heading = make('h2'), message = make('p'), rows = make('div'), actions = make('footer');
+  layer.className = 'player-restore-layer';
+  frame.width = 320; frame.height = 256; frame.setAttribute('aria-hidden', 'true');
+  message.setAttribute('role', 'status'); rows.className = 'restore-rows';
   host.className = 'player-restore'; host.setAttribute('role', 'dialog'); host.setAttribute('aria-label', '正式讀檔'); host.tabIndex = -1;
-  Object.assign(host.style, { position: 'fixed', inset: '18% 12% 8%', zIndex: '9999', background: '#f0d090', color: '#201800', border: '4px solid #806020', padding: '16px', display: 'flex', flexDirection: 'column' });
-  Object.assign(rows.style, { overflow: 'auto', minHeight: '0', display: 'grid', gap: '6px' });
-  host.append(heading, message, rows, make('p', '右鍵返回')); root.append(host);
+  host.setAttribute('aria-modal', 'true'); host.append(frame, heading, message, rows, actions); layer.append(host); root.append(layer);
+  void loadCloudFrameImages().then(images => {
+    if (layer.isConnected) paintCloudWindow(frame.getContext('2d'), images, frame.width, frame.height);
+  }, () => {}); // Keep the dialog usable on its dark background if art is unavailable.
   let epoch = 0, closed = false, phase = 'loading', preview, choices = [], resolve, cleared = 0;
   const owners = new Set(), result = new Promise(done => { resolve = done; });
   function current(ticket) { if (closed || epoch !== ticket) throw new DOMException('Restore choice superseded', 'AbortError'); }
@@ -32,10 +38,9 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     owners.delete(owner);
   }
   function releaseAll() { for (const owner of owners) release(owner); }
-  function button(text, action, slot) {
+  function button(text, action) {
     const node = make('button', text); node.type = 'button';
-    if (slot !== undefined) node.dataset.saveSlot = String(slot);
-    node.addEventListener('click', action); rows.append(node); return node;
+    node.addEventListener('click', action); actions.append(node);
   }
   function agrees(row, value) {
     const token = value?.token, record = value?.record;
@@ -59,34 +64,43 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     if (closed || epoch !== ticket) return;
     phase = 'error'; heading.textContent = '讀檔暫不可用';
     message.textContent = `資料、版本或存檔檢查未完成，沒有載入存檔。${cleared ? `已清除${cleared}個確認過期的存檔。` : '沒有刪除存檔。'}可重試；版本已變更時請返回重新選擇遊戲。`;
-    rows.replaceChildren(); button('重試', () => { void refresh(); });
+    rows.replaceChildren(); actions.replaceChildren(); button('重試', () => { void refresh(); });
   }
   // 用户 m256/m262：读者确认删除后只有告知与一个「確認」；确认即清本机进度并回到
   // 游戏开始的选择页。存档面板本身不再提供保留分支，也不再提供第二个出口。
   let notice = null;
   function deleted(ticket) {
     if (closed || epoch !== ticket) return;
-    phase = 'deleted'; heading.textContent = ''; message.textContent = ''; rows.replaceChildren();
+    phase = 'deleted'; layer.hidden = true; rows.replaceChildren(); actions.replaceChildren();
     if (notice) return;
     notice = mountDeletedGameNotice({ root, store, onExit: () => { notice = null; close(); } });
   }
   function listing() {
-    phase = 'list'; heading.textContent = '讀取存檔'; message.textContent = `${preview.selection.name} ${preview.selection.ordinal}${cleared ? `：遊戲版本已更新，舊版存檔不能載入，已自動清除${cleared}個。` : ''}`; rows.replaceChildren();
+    phase = 'list'; heading.textContent = 'LOAD  DATA'; message.textContent = cleared ? `遊戲版本已更新，舊版存檔不能載入，已自動清除${cleared}個。` : '';
+    rows.replaceChildren(); actions.replaceChildren();
     if (!choices.length) rows.append(make('p', '目前沒有本機存檔。'));
     for (const choice of choices) {
-      if (choice.token) button(choice.label || '本機存檔', () => { void choose(choice); }, choice.slot);
-      else { const line = make('p', '不可用的存檔'); line.dataset.unavailableSlot = String(choice.slot); rows.append(line); }
+      if (choice.token) {
+        const node = make('button'), label = [choice.infoText, choice.dateStr].filter(Boolean).join('　');
+        node.type = 'button'; node.dataset.saveSlot = String(choice.slot); node.setAttribute('aria-label', label);
+        const line = make('canvas', label); line.width = 304; line.height = 50;
+        const ctx = line.getContext('2d');
+        const draw = () => { ctx.clearRect(0, 0, line.width, line.height); drawSaveRecordRow(ctx, 0, 0, line.width, choice, node.matches(':hover, :focus-visible')); };
+        node.append(line); rows.append(node); draw();
+        for (const event of ['mouseenter', 'mouseleave', 'focus', 'blur']) node.addEventListener(event, draw);
+        node.addEventListener('click', () => { void choose(choice); });
+      } else { const line = make('p', '不可用的存檔'); line.dataset.unavailableSlot = String(choice.slot); rows.append(line); }
     }
     button('重新檢查', () => { void refresh(); });
     if (choices.some(choice => !choice.token)) button('不可用存檔說明', () => {
-      phase = 'unavailable'; heading.textContent = '不可用存檔'; rows.replaceChildren();
+      phase = 'unavailable'; heading.textContent = '不可用存檔'; rows.replaceChildren(); actions.replaceChildren();
       message.textContent = '這些存檔的版本資料不足、損壞或未通過檢查，不能判定為已作廢的舊版，將保留且不載入。';
       for (const choice of choices.filter(item => !item.token)) rows.append(make('p', '已保留原存檔'));
     });
   }
   async function refresh() {
     if (closed) return false;
-    const ticket = ++epoch; phase = 'loading'; heading.textContent = '讀取存檔'; message.textContent = '正在核對目前上架版本與本機存檔…'; rows.replaceChildren();
+    const ticket = ++epoch; phase = 'loading'; heading.textContent = 'LOAD  DATA'; message.textContent = '正在核對目前上架版本與本機存檔…'; rows.replaceChildren(); actions.replaceChildren();
     try {
       releaseAll(); choices = [];
       preview = await loadPlayerChapters({ reader, selection: selected, assertCurrent: () => current(ticket) }); current(ticket);
@@ -123,8 +137,8 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
             const verified = await bound.get(row.slot); current(ticket);
             if (!verified || saveJSON(verified.token) !== saveJSON(saved.token)) throw new Error('save changed during preflight');
             const date = verified.snapshot.state.save_date;
-            const label = [verified.snapshot.label, date && `${date.era === 'bc' ? '前' : ''}${date.year}年${date.month}月${date.day}日`].filter(Boolean).join('　');
-            group.push({ slot: row.slot, label, player: environment.player, chapterId, token: verified.token });
+            const dateStr = date ? `${date.era === 'bc' ? '前' : ''}${date.year}年${date.month}月${date.day}日` : '';
+            group.push({ slot: row.slot, played: true, infoText: verified.snapshot.label || '本機存檔', dateStr, player: environment.player, chapterId, token: verified.token });
           }
           for (const choice of group) next[next.findIndex(row => row.slot === choice.slot)] = choice;
         } catch { current(ticket); /* Whole chapter remains inert, matching repository load's all-row gate. */ }
@@ -138,7 +152,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   }
   async function choose(choice) {
     if (closed || phase !== 'list' || !choice.token || !choices.includes(choice)) return;
-    const ticket = ++epoch; phase = 'restoring'; heading.textContent = '載入存檔'; message.textContent = '正在重新准入並捕獲所選存檔…'; rows.replaceChildren();
+    const ticket = ++epoch; phase = 'restoring'; heading.textContent = '載入存檔'; message.textContent = '正在重新准入並捕獲所選存檔…'; rows.replaceChildren(); actions.replaceChildren();
     let owner;
     try {
       owner = await resources(choice.chapterId, ticket); current(ticket);
@@ -149,7 +163,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
       current(ticket); owner.pack.assertCurrent();
       // The captured repository outlives this UI. Its guard must not retain the
       // chooser epoch; bind only the pack after the transfer succeeds.
-      transferred = true; closed = true; epoch++; owners.delete(owner); host.remove();
+      transferred = true; closed = true; epoch++; owners.delete(owner); layer.remove();
       resolve(Object.freeze({ session: owner.session, pack: owner.pack, environment, saveRepository: repository, savedSlot: choice.slot, chapters: preview.chapters }));
     } catch (error) {
       if (owner) { try { release(owner); } catch { /* Retain for retry. */ } }
@@ -160,9 +174,9 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     if (closed) return true;
     const ticket = ++epoch;
     try { releaseAll(); } catch { failed(ticket); return false; }
-    closed = true; host.remove(); resolve(null); return true;
+    closed = true; layer.remove(); resolve(null); return true;
   }
-  host.addEventListener('contextmenu', event => {
+  layer.addEventListener('contextmenu', event => {
     event.preventDefault(); event.stopPropagation();
     if (phase === 'unavailable') listing();
     else if (phase === 'restoring') { const ticket = ++epoch; try { releaseAll(); listing(); } catch { failed(ticket); } }
@@ -170,7 +184,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   });
   host.addEventListener('keydown', event => {
     event.stopPropagation(); if (event.key !== 'Tab') return; event.preventDefault();
-    const controls = [...rows.querySelectorAll('button')], index = controls.indexOf(document.activeElement);
+    const controls = [...host.querySelectorAll('button')], index = controls.indexOf(document.activeElement);
     if (!controls.length) { host.focus(); return; }
     let target;
     if (index < 0) target = event.shiftKey ? controls.length - 1 : 0;
