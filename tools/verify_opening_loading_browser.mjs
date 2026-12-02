@@ -15,7 +15,7 @@ const music = await readFile(path.join(root, "intro/assets/opening.mp3"));
 const harness = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="intro/styles.css">
 <style>html,body{margin:0;overflow:hidden}</style><div id="titlebg"></div>
 <script type="module">import {mountOpening} from './intro/app.js';
-mountOpening().then(api => { window.mounted = true; api.menuReady.then(() => window.menuReleased = true); });</script>`;
+mountOpening({waitForTitle: location.search === '?title'}).then(api => { window.mounted = true; api.menuReady.then(() => window.menuReleased = true); });</script>`;
 let downloads = 0,
   slow = true,
   knownLength = true,
@@ -111,7 +111,7 @@ try {
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  await page.goto(origin);
+  await page.goto(origin + '/?title');
   await until(
     page,
     () => document.querySelector("#load-progress")?.value >= 49,
@@ -193,7 +193,9 @@ try {
       WolongIntro.music.playing &&
       WolongIntro.music.time > 0,
   );
-  assert.equal(await page.locator("#load-status").isVisible(), false);
+  assert.equal(await page.locator("#load-status").isVisible(), true);
+  assert.equal(await page.locator("#load-label").textContent(), '正在載入遊戲選單…');
+  assert.equal(await page.locator("#load-progress").getAttribute('value'), null);
   await page.locator("#skip-button").click();
   assert.deepEqual(
     await page.evaluate(() => [
@@ -228,6 +230,34 @@ try {
   assert.equal(downloads, 1, "ordinary refresh must not load music");
   assert.deepEqual(errors, []);
   await context.close();
+
+  // Real title entry: hold module download, then a frame image, independently.
+  const titleContext = await browser.newContext();
+  await titleContext.addInitScript(() => sessionStorage.setItem('wolong.intro.seen.v1', '1'));
+  const title = await titleContext.newPage();
+  title.on('pageerror', error => errors.push(String(error)));
+  let resumeModule, resumeFrame;
+  const moduleGate = new Promise(resolve => { resumeModule = resolve; });
+  const frameGate = new Promise(resolve => { resumeFrame = resolve; });
+  await title.route('**/src/main.js', async route => { await moduleGate; await route.continue(); });
+  await title.route('**/grf/ui/frame_sq.png', async route => { await frameGate; await route.continue(); });
+  await title.goto(origin + '/index.html', {waitUntil:'commit'});
+  const titleProgress = title.locator('#load-status progress:not([value])');
+  await titleProgress.waitFor();
+  await title.waitForFunction(() => window.WolongIntro?.phase === 'idle' && document.querySelector('#load-label').textContent === '正在載入遊戲選單…');
+  await title.locator('#skip-button').click();
+  assert.equal(await titleProgress.isVisible(), true);
+  assert.equal(await title.evaluate(() => !!window.__app?.startMenu?._onClick), false);
+  const frameRequested = title.waitForRequest('**/grf/ui/frame_sq.png');
+  resumeModule();
+  await frameRequested;
+  assert.equal(await titleProgress.isVisible(), true);
+  resumeFrame();
+  await title.waitForFunction(() => !!window.__app?.startMenu?._onClick && document.querySelector('#load-status').hidden);
+  assert.equal(await title.locator('#startv').isVisible(), true);
+  await title.locator('#skip-button').click();
+  assert.equal(await titleProgress.isVisible(), false);
+  await titleContext.close();
 
   // Missing Content-Length: standard indeterminate progress, no invented %.
   slow = true;
@@ -318,7 +348,7 @@ try {
   await failedContext.close();
   assert.deepEqual(errors, []);
   process.stdout.write(
-    "opening loading OK: real byte progress, >4s freeze, await cache write, SHA256 cache content, real autoplay gate + mouse/keyboard, cache hit without network, silent refresh, denied/quota fallback, reduced motion, failure and blob cleanup\n",
+    "opening loading OK: real byte progress, >4s freeze, await cache write, SHA256 cache content, real autoplay gate + mouse/keyboard, cache hit without network, silent refresh, continuous title progress through held main/frame until input binding, denied/quota fallback, reduced motion, failure and blob cleanup\n",
   );
 } catch (error) {
   for (const context of browser?.contexts() || [])

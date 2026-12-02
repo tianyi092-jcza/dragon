@@ -2,6 +2,16 @@
 
 [專案記憶](../AGENTS.md)維護長期合同與可重用命令；本頁只交接本批改了什麼、如何驗證、哪裡失敗及下一步。以下生產狀態是上次切換時的收據，不是即時巡檢結果。
 
+## OPENING-TITLE-LOADING｜開場至標題的載入提示（本地，未部署）
+
+- 播放開場、跳過動畫或已看過而直接顯示背景時，沿用中央音樂載入區，改顯示「正在載入遊戲選單…」與無百分比進度條。標題是／否框繪妥且已綁定操作才隱藏，首頁目錄的待取／失敗狀態仍由目錄顯示。未延長開場或改音樂播放與快取規則。
+- `verify_opening_loading_browser.mjs` 以獨立 Chromium 實測首次下載／播放、跳過及再次進入；真實標題入口分段扣住 `main.js` 和窗框圖片，兩段皆有提示，選單可操作後提示消失，再按跳過不重現。
+
+## PROD-DISK-KEEP2｜生產磁碟保守清理（2026-12-02 10:15 UTC）
+
+- `sadcloud` 根分區可用空間 1,988,939,776 → 20,286,509,056 B（97% → 60%，淨釋放 17.04 GiB）。定點移除 45 個舊專案鏡像標籤（44 個鏡像）、default builder 可回收快取，以及 12 個未被服務設定、保留的回滾配置、掛載、符號連結或開檔引用的 `dist.live-before-*` 目錄。未重啟服務，未動兩份大備份、正式庫、私有物件、分發桶或 nginx 歷史別名。
+- 可直接回退的上一版是 `restore-8c9ae08`，目前是 `mask-c360ab7`；保留兩版 editor／player 鏡像及 Node 基底共 5 個。當前 `dist` 與回滾目的 `dist.live-before-c360ab7` 各 1,506 檔逐檔驗 SHA，兩版公開歸檔清單及 `rollback-program-c360ab7` 備份雜湊通過；更早的歷史收據不代表舊鏡像仍在。22 個 nginx 別名仍有目標。editor initialized、player healthy；正式目錄仍 1.3／19 章、generation 4。
+
 ## TITLE-RESTORE-MASK｜點選存檔至進局的連續載入提示（已部署 `c360ab7`）
 
 - `sadcloud` editor／player 已切至 `mask-c360ab7`，回復點 `/srv/dragon/rollback-program-c360ab7/`。本地提交與 VPS 獨立打包清單 SHA-256 `9a57a6506d69c630eaf62bbee2da995c2ec9c5aa15b1aa75a4ec3e2888649ed3`，1,506 項及桶內 asset 核驗通過。候選增量最初解包遇非空目錄，未切服務，改逐檔替換後重驗；切換時靜態入口短暫 404、registry 短暫 502，重試成功。editor initialized、player healthy；兩個內容控制檔與七張內容表未變。

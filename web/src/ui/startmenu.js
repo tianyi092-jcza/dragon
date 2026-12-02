@@ -58,7 +58,7 @@ export class StartMenu {
       new Promise((res, rej) => {
         const im = new Image();
         im.onload = () => res(im);
-        im.onerror = rej;
+        im.onerror = () => rej(new Error(`無法載入選單圖像：${n}`));
         im.src = `grf/ui/${n}`;
       });
     this._imgs = {
@@ -774,6 +774,7 @@ export class StartMenu {
         else if (this._in(x, y, ox + 30, oy + 54, ox + 161, oy + 73))
           done(1); // 否
       }, null);
+      this.app.opening?.titleShown?.();
     });
   }
 

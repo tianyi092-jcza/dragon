@@ -4,7 +4,7 @@ import { openingFrame } from "./timeline.js";
 import { loadOpeningMusic } from "./music-cache.js";
 
 const SEEN = "wolong.intro.seen.v1";
-export async function mountOpening() {
+export async function mountOpening({ waitForTitle = false } = {}) {
   const response = await fetch(new URL("./scene.html", import.meta.url));
   if (!response.ok) throw new Error(`开场页面加载失败: ${response.status}`);
   const root = document.querySelector("#titlebg");
@@ -104,15 +104,23 @@ export async function mountOpening() {
     })();
     return musicReady;
   }
+  function showScene() {
+    start.hidden = true;
+    status.hidden = !waitForTitle;
+    if (waitForTitle) {
+      label.textContent = '正在載入遊戲選單…';
+      progress.removeAttribute('value');
+      progress.hidden = false;
+    }
+    stage.classList.add("is-loaded");
+  }
   function begin() {
     if (!active || (phase !== "ready" && phase !== "waiting")) return;
-    status.hidden = true;
-    start.hidden = true;
+    showScene();
     phase = "intro";
     character.src = asset(
       reduced ? config.characterPoster : config.characterUrl,
     );
-    stage.classList.add("is-loaded");
     if (reduced) time = config.duration;
     draw();
     schedule();
@@ -231,9 +239,7 @@ export async function mountOpening() {
       raf = requestAnimationFrame(tick);
   }
   function finish() {
-    status.hidden = true;
-    start.hidden = true;
-    stage.classList.add("is-loaded");
+    showScene();
     cancelAnimationFrame(raf);
     raf = 0;
     last = null;
@@ -261,6 +267,10 @@ export async function mountOpening() {
   }
   const api = {
     menuReady,
+    titleShown() {
+      if (waitForTitle && (phase === 'intro' || phase === 'idle')) status.hidden = true;
+      waitForTitle = false;
+    },
     hide,
     showFinished,
     skip: finish,
