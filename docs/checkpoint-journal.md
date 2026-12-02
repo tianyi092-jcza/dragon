@@ -2,7 +2,10 @@
 
 [專案記憶](../AGENTS.md)維護長期合同與可重用命令；本頁只交接本批改了什麼、如何驗證、哪裡失敗及下一步。以下生產狀態是上次切換時的收據，不是即時巡檢結果。
 
-## TITLE-RESTORE-MASK｜點選存檔至進局的連續載入提示（本地，未部署）
+## TITLE-RESTORE-MASK｜點選存檔至進局的連續載入提示（已部署 `c360ab7`）
+
+- `sadcloud` editor／player 已切至 `mask-c360ab7`，回復點 `/srv/dragon/rollback-program-c360ab7/`。本地提交與 VPS 獨立打包清單 SHA-256 `9a57a6506d69c630eaf62bbee2da995c2ec9c5aa15b1aa75a4ec3e2888649ed3`，1,506 項及桶內 asset 核驗通過。候選增量最初解包遇非空目錄，未切服務，改逐檔替換後重驗；切換時靜態入口短暫 404、registry 短暫 502，重試成功。editor initialized、player healthy；兩個內容控制檔與七張內容表未變。
+- 真實 HTTPS、全新隔離 Chromium：1.3 首末章各開局、存檔，重開後從標題選回槽 4／5；實測同一份列表和原生進度遮罩在地圖裝配前後均在，進局後消退，未出現瀏覽器錯誤。切換後根分區餘 1.9 GiB（使用率 97%），未刪除資料、鏡像或回復點；下次部署前應先處理容量。
 
 - 點選後保留 `LOAD DATA` 記錄列表，直接在其上顯示與遊戲內讀檔、確認軍師同款的原生載入遮罩及不定進度條。不再在捕獲存檔與地圖就緒之間露出標題選擇。准入／捕獲階段右鍵仍可回列表；移交 App 後不能重複選擇。不改存檔、准入或下載策略。
 - 正式 1.3 隔離副本、全新 Chromium：標題同頁入口及 `?formalGame=…&mode=load` 直入各還原首末章，驗 `beginSavedGame` 前後仍是同一列表和 modal，進局後移除。讀檔瀏覽器 38 項及 `verify_start_flow` 通過，Trial 重建一致，7 個 JS/MJS 的 LSP 路徑診斷通過（未提供 Lens）。獨立舊 `verify_startmenu_loading_browser` 在未選正式遊戲時等待軍師輸入逾時，未計為通過。
