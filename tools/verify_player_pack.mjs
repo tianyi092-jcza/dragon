@@ -62,6 +62,8 @@ for(const mutate of [
 {const f=fixture();f.identity.manifestDigest='b'.repeat(64);await invalid(f);}
 {const f=fixture();f.options.maxTotalBytes=1;await invalid(f,'PLAYER_PACK_BUDGET');assert.deepEqual(f.reads,['manifest']);}
 {const f=fixture();f.options.maxTotalBytes=f.data.get('manifest').bytes.length+1;await invalid(f,'PLAYER_PACK_BUDGET');assert.deepEqual(f.reads,['manifest']);}
+// Reuse is an I/O optimization, not authority: damaged cached bytes still fail SHA verification.
+{const f=fixture();f.options.verifiedAssets=new Map();(await f.load()).close();f.options.verifiedAssets.values().next().value.bytes[0]^=1;await invalid(f);}
 for(const key of ['asset:terrain','asset:p2']) {const f=fixture();f.data.get(key).bytes[0]^=1;await invalid(f);}
 {const f=fixture();f.manifest.assets[0].sha256='b'.repeat(64);f.sync();await invalid(f);}
 {const f=fixture();f.data.get('asset:roadGraph').contentType='text/html';await invalid(f);}

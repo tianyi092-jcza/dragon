@@ -954,7 +954,7 @@ for (const type of ["pointerdown", "mousedown", "mouseup", "click", "contextmenu
 const canvas = document.querySelector("#cv");
 window.__app = app; // 调试句柄(控制台可用 __app.clock 等)
 window.app = app;
-app.view = new MapView(canvas, () => app.scenario, () => app.world.definition);
+app.view = new MapView(canvas, () => app.scenario, () => app.world?.definition);
 app.view.app = app;
 // M2：大地图只读投影取装配体地形（scenarioNativeRoadContext），只读，不推进规则。
 app.view.getTerrain = () => {

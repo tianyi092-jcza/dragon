@@ -28,6 +28,14 @@ function same(expected, actual) {
 function ports(reader, assertCurrent) {
   if (typeof reader?.admit !== 'function' || typeof assertCurrent !== 'function') throw new TypeError('reader and selection ownership guard required');
 }
+export async function checkPlayerSelection(reader, selection, assertCurrent) {
+  const expected = capture(selection);
+  const current = await reader.status(expected.gameId);
+  assertCurrent();
+  if (current?.listed !== true) fail('PLAYER_SELECTION_CHANGED');
+  // Public status has no manifest digest; only chapter admission certifies it.
+  same({ ...expected, manifestDigest: undefined }, current);
+}
 export async function admitPlayerChapter({ reader, selection, chapterId, assertCurrent = () => {} }) {
   ports(reader, assertCurrent);
   const expected = capture(selection);
@@ -76,10 +84,7 @@ export async function loadPlayerChapters({ reader, selection, assertCurrent = ()
     const listed = catalogRows(await catalog(expected), expected);
     if (listed !== null) {
       assertCurrent();
-      const current = await reader.status(expected.gameId);
-      assertCurrent();
-      if (current?.listed !== true) fail('PLAYER_SELECTION_CHANGED');
-      same({ ...expected, manifestDigest: undefined }, current);
+      await checkPlayerSelection(reader, expected, assertCurrent);
       return Object.freeze({ selection: expected, chapters: Object.freeze(listed) });
     }
   }
@@ -112,11 +117,6 @@ export async function loadPlayerChapters({ reader, selection, assertCurrent = ()
     } finally { session.close(); }
   }
   assertCurrent();
-  const current = await reader.status(expected.gameId);
-  assertCurrent();
-  if (current?.listed !== true) fail('PLAYER_SELECTION_CHANGED');
-  // Public status has no manifestDigest. It checks the release again, while the
-  // captured admission digest binds all preview rows and the final admission.
-  same({ ...expected, manifestDigest: undefined }, current);
+  await checkPlayerSelection(reader, expected, assertCurrent);
   return Object.freeze({ selection: chapterDigests.length ? capture({...expected, chapterDigests}) : pinned, chapters: Object.freeze(rows) });
 }

@@ -2,7 +2,7 @@
 // unknown/corrupt records are not treated as version updates. No migration.
 import { loadCloudFrameImages, paintCloudWindow } from './cloudframe.js';
 import { drawSaveRecordRow } from '../ui/saverecordrow.js';
-import { loadPlayerChapters, admitPlayerChapter, chapterManifestDigest } from './playerchapters.js';
+import { checkPlayerSelection, admitPlayerChapter } from './playerchapters.js';
 import { loadPlayerPack } from './playerpack.js';
 import { createPlayerEnvironment } from './playerenvironment.js';
 import { createPlayerSaveStore } from './playersaves.js';
@@ -27,7 +27,8 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   void loadCloudFrameImages().then(images => {
     if (layer.isConnected) paintCloudWindow(frame.getContext('2d'), images, frame.width, frame.height);
   }, () => {}); // Keep the dialog usable on its dark background if art is unavailable.
-  let epoch = 0, closed = false, phase = 'loading', preview, choices = [], resolve, cleared = 0;
+  let epoch = 0, closed = false, phase = 'loading', choices = [], resolve, cleared = 0;
+  const verifiedAssets = new Map(); // One chapter of immutable bytes, only while the chooser is open.
   const owners = new Set(), result = new Promise(done => { resolve = done; });
   function current(ticket) { if (closed || epoch !== ticket) throw new DOMException('Restore choice superseded', 'AbortError'); }
   function release(owner) {
@@ -47,16 +48,16 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     return record && token && ['gameId', 'slot', 'recordId', 'writeRevision', 'releaseId', 'releaseOrdinal', 'chapterId', 'manifestDigest'].every(key => record[key] === row[key]) && token.bodyDigest === row.bodyDigest;
   }
   function matches(row) {
-    return row.gameId === selected.gameId && row.releaseId === preview.selection.releaseId &&
-      row.releaseOrdinal === saveReleaseOrdinalFromVersion(preview.selection.ordinal) &&
-      row.manifestDigest === chapterManifestDigest(preview.selection, row.chapterId) && preview.selection.chapters.includes(row.chapterId);
+    return row.gameId === selected.gameId && row.releaseId === selected.releaseId &&
+      row.releaseOrdinal === saveReleaseOrdinalFromVersion(selected.ordinal) && selected.chapters.includes(row.chapterId);
   }
-  async function resources(chapterId, ticket) {
+  async function resources(chapterId, digests, ticket) {
     const owner = { session: null, pack: null }; owners.add(owner);
     try {
-      owner.session = await admitPlayerChapter({ reader, selection: preview.selection, chapterId, assertCurrent: () => current(ticket) });
+      owner.session = await admitPlayerChapter({ reader, selection: selected, chapterId, assertCurrent: () => current(ticket) });
       current(ticket);
-      owner.pack = await loadPlayerPack({ mapExtent: true, session: owner.session, compilerRevision, maxTotalBytes, readStatic });
+      if (!digests.includes(owner.session.identity.manifestDigest)) throw new Error('save chapter manifest mismatch');
+      owner.pack = await loadPlayerPack({ mapExtent: true, session: owner.session, compilerRevision, maxTotalBytes, readStatic, verifiedAssets });
       current(ticket); owner.pack.assertCurrent(); return owner;
     } catch (error) { release(owner); throw error; }
   }
@@ -102,34 +103,38 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     if (closed) return false;
     const ticket = ++epoch; phase = 'loading'; heading.textContent = 'LOAD  DATA'; message.textContent = '正在核對目前上架版本與本機存檔…'; rows.replaceChildren(); actions.replaceChildren();
     try {
-      releaseAll(); choices = [];
-      preview = await loadPlayerChapters({ reader, selection: selected, assertCurrent: () => current(ticket) }); current(ticket);
+      releaseAll(); verifiedAssets.clear(); choices = [];
+      await checkPlayerSelection(reader, selected, () => current(ticket)); current(ticket);
       const catalog = await store.list(); current(ticket);
       if (!Array.isArray(catalog) || catalog.some(row => row?.gameId !== selected.gameId || !Number.isSafeInteger(row.slot) || row.slot < 0) || new Set(catalog.map(row => row.slot)).size !== catalog.length)
         throw new TypeError('game-local save catalog required');
-      const removed = new Set(), ordinal = BigInt(saveReleaseOrdinalFromVersion(preview.selection.ordinal));
+      const removed = new Set(), ordinal = BigInt(saveReleaseOrdinalFromVersion(selected.ordinal));
       for (const row of catalog) {
         let older = false;
-        try { older = row.releaseId !== preview.selection.releaseId && BigInt(saveReleaseOrdinal(row.releaseOrdinal)) < ordinal; } catch { /* Unknown identity stays unavailable. */ }
+        try { older = row.releaseId !== selected.releaseId && BigInt(saveReleaseOrdinal(row.releaseOrdinal)) < ordinal; } catch { /* Unknown identity stays unavailable. */ }
         if (!older) continue;
         let saved;
         try { saved = await store.get(row.slot); } catch { current(ticket); continue; }
         current(ticket);
         if (!agrees(row, saved)) continue;
         const latest = await reader.status(selected.gameId, () => current(ticket)); current(ticket);
-        if (!latest.listed || latest.gameId !== selected.gameId || latest.releaseId !== preview.selection.releaseId || latest.ordinal !== preview.selection.ordinal)
+        if (!latest.listed || latest.gameId !== selected.gameId || latest.releaseId !== selected.releaseId || latest.ordinal !== selected.ordinal)
           throw new Error('current release changed during cleanup');
         await store.compareDelete(saved.token); cleared++; removed.add(row.slot); current(ticket);
       }
       const next = catalog.filter(row => !removed.has(row.slot)).map(row => ({ slot: row.slot, label: '', token: null }));
       // Validate before exposing a selectable row. Nonmatching identities are
       // inert; their bodies are not read and they are not recognized old releases.
-      for (const chapterId of new Set(catalog.filter(matches).map(row => row.chapterId))) {
+      const candidates = catalog.filter(matches), chapters = [...new Set(candidates.map(row => row.chapterId))];
+      for (const [index, chapterId] of chapters.entries()) {
         let owner;
         const group = [];
         try {
-          owner = await resources(chapterId, ticket);
-          for (const row of catalog.filter(item => matches(item) && item.chapterId === chapterId)) {
+          message.textContent = `正在核對有存檔的章節（${index + 1}/${chapters.length}）…`;
+          const rows = candidates.filter(row => row.chapterId === chapterId);
+          owner = await resources(chapterId, rows.map(row => row.manifestDigest), ticket);
+          const digest = owner.session.identity.manifestDigest;
+          for (const row of rows.filter(row => row.manifestDigest === digest)) {
             const saved = await store.get(row.slot); current(ticket);
             if (!agrees(row, saved)) throw new Error('save changed during listing');
             const environment = createPlayerEnvironment(owner.pack, { mapExtent: true, playerFaction: saved.record.snapshot?.state?.player_faction });
@@ -138,10 +143,10 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
             if (!verified || saveJSON(verified.token) !== saveJSON(saved.token)) throw new Error('save changed during preflight');
             const date = verified.snapshot.state.save_date;
             const dateStr = date ? `${date.era === 'bc' ? '前' : ''}${date.year}年${date.month}月${date.day}日` : '';
-            group.push({ slot: row.slot, played: true, infoText: verified.snapshot.label || '本機存檔', dateStr, player: environment.player, chapterId, token: verified.token });
+            group.push({ slot: row.slot, played: true, infoText: verified.snapshot.label || '本機存檔', dateStr, player: environment.player, chapterId, digest, token: verified.token });
           }
           for (const choice of group) next[next.findIndex(row => row.slot === choice.slot)] = choice;
-        } catch { current(ticket); /* Whole chapter remains inert, matching repository load's all-row gate. */ }
+        } catch (error) { current(ticket); if (isGameDeletedFailure(error)) throw error; /* Unverified group remains inert. */ }
         finally { if (owner) release(owner); }
       }
       current(ticket); choices = next; listing(); return true;
@@ -155,7 +160,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     const ticket = ++epoch; phase = 'restoring'; heading.textContent = '載入存檔'; message.textContent = '正在重新准入並捕獲所選存檔…'; rows.replaceChildren(); actions.replaceChildren();
     let owner;
     try {
-      owner = await resources(choice.chapterId, ticket); current(ticket);
+      owner = await resources(choice.chapterId, [choice.digest], ticket); current(ticket);
       const environment = createPlayerEnvironment(owner.pack, { mapExtent: true, playerFaction: choice.player });
       const saves = createPlayerSaveStore({ environment, store });
       let transferred = false;
@@ -163,8 +168,8 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
       current(ticket); owner.pack.assertCurrent();
       // The captured repository outlives this UI. Its guard must not retain the
       // chooser epoch; bind only the pack after the transfer succeeds.
-      transferred = true; closed = true; epoch++; owners.delete(owner); layer.remove();
-      resolve(Object.freeze({ session: owner.session, pack: owner.pack, environment, saveRepository: repository, savedSlot: choice.slot, chapters: preview.chapters }));
+      transferred = true; closed = true; epoch++; verifiedAssets.clear(); owners.delete(owner); layer.remove();
+      resolve(Object.freeze({ session: owner.session, pack: owner.pack, environment, saveRepository: repository, savedSlot: choice.slot }));
     } catch (error) {
       if (owner) { try { release(owner); } catch { /* Retain for retry. */ } }
       if (isGameDeletedFailure(error)) deleted(ticket); else failed(ticket);
@@ -174,7 +179,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
     if (closed) return true;
     const ticket = ++epoch;
     try { releaseAll(); } catch { failed(ticket); return false; }
-    closed = true; layer.remove(); resolve(null); return true;
+    closed = true; verifiedAssets.clear(); layer.remove(); resolve(null); return true;
   }
   layer.addEventListener('contextmenu', event => {
     event.preventDefault(); event.stopPropagation();

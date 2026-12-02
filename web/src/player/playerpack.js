@@ -34,7 +34,7 @@ function freeze(value) {
 function declaration(entry) {
   check(object(entry) && isDigest(entry.sha256) && Number.isSafeInteger(entry.byteLength) && entry.byteLength > 0 && entry.byteLength <= MAX_RESOURCE_BYTES);
 }
-export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes, readStatic, urls = globalThis.URL, northExperiment = false, mapExtent = false }) {
+export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes, readStatic, verifiedAssets, urls = globalThis.URL, northExperiment = false, mapExtent = false }) {
   if (typeof session?.read !== 'function' || typeof session?.state !== 'function' || typeof compilerRevision !== 'string' || !compilerRevision || !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1 || typeof readStatic !== 'function' || typeof urls?.createObjectURL !== 'function' || typeof urls?.revokeObjectURL !== 'function') throw new TypeError('fixed session, compiler pin, explicit byte budget and trusted static/URL ports required');
   const identityKeys = ['gameId', 'releaseId', 'ordinal', 'revision', 'sourceDigest', 'chapterId', 'chapters', 'manifestDigest', 'name', 'publishedAt', ...(session.identity?.manifestScope === 'chapter' ? ['manifestScope'] : [])];
   const identity = structuredClone(Object.fromEntries(identityKeys.map(key => [key, session.identity?.[key]])));
@@ -130,13 +130,18 @@ export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes,
     if (declaredBytes > maxTotalBytes - total) fail('PLAYER_PACK_BUDGET');
     // 併發抓取：一章可達 173 個資源，逐個 await 在長鏈路上要幾分鐘（服務端 3 ms/個）。
     // 結果按輸入索引回填，資源順序與逐個版本完全一致；current() 仍在每個請求前後檢查。
-    const declaredReads = await mapLimited(declared, PACK_PARALLEL, item => read(item.role, item.type, item.entry));
-    // 靜態視覺資源（季節圖集／地圖磚，每個數百 KB）逐個抓：只有 8 個，但同時 6 路大檔
-    // 會把隧道的長尾放大，實測偶發單個 >60 s 觸發 PLAYER_STATIC_TIMEOUT。
-    const visualReads = await mapLimited(visual, 1, async item => {
+    // Reuse bytes only under the fresh manifest. Never reuse tickets, chapter JSON or Blob URLs.
+    async function asset(item, isStatic) {
+      const cached = verifiedAssets?.get(item.type + ':' + item.entry.sha256);
+      if (cached) return accept(cached, item.type, item.entry);
+      if (!isStatic) return read(item.role, item.type, item.entry);
       current(); const value = await readStatic(item.entry.path, { maxBytes: item.entry.byteLength }); current();
       return accept(value, item.type, item.entry);
-    });
+    }
+    const declaredReads = await mapLimited(declared, PACK_PARALLEL, item => asset(item, false));
+    // 靜態視覺資源（季節圖集／地圖磚，每個數百 KB）逐個抓：只有 8 個，但同時 6 路大檔
+    // 會把隧道的長尾放大，實測偶發單個 >60 s 觸發 PLAYER_STATIC_TIMEOUT。
+    const visualReads = await mapLimited(visual, 1, item => asset(item, true));
     const resources = [...declared.map((item, index) => ({ ...item, bytes: declaredReads[index] })),
       ...visual.map((item, index) => ({ ...item, bytes: visualReads[index] }))];
     const resourceURLs = {};
@@ -144,6 +149,10 @@ export async function loadPlayerPack({ session, compilerRevision, maxTotalBytes,
       current(); const url = createURL(new Blob([item.bytes], { type: item.type }));
       check(typeof url === 'string' && url.startsWith('blob:') && !owned.has(url));
       owned.add(url); current(); resourceURLs[item.role] = url;
+    }
+    if (verifiedAssets) {
+      verifiedAssets.clear(); // Bounded by one successfully verified pack's byte budget.
+      for (const {entry, type, bytes} of resources) verifiedAssets.set(type + ':' + entry.sha256, {sha256: entry.sha256, contentType: type, bytes});
     }
     // Source manifest stays unchanged (its legacy URL strings are never fetched).
     // Formal identity is separate: trialSnapshotId is not an admission capability.

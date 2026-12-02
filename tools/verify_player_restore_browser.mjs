@@ -64,8 +64,12 @@ try{
  assert.equal(await root.locator('[data-save-slot]').count(),0);await root.click({button:'right'});
  assert.equal(await row.count(),1);assert.deepEqual(await page.evaluate(()=>window.__restore.before()),before);checks++;
  await page.screenshot({path:join(artifact,'choices.png')});
+ assert.equal(await page.evaluate(()=>window.__restore.calls),1,'one preflight admission for the saved chapter');
+ await page.evaluate(()=>{window.__restore.reads=[];});
  await row.click();await page.waitForFunction(()=>window.__restore.settled);
  const transferred=await page.evaluate(async()=>{const c=window.__restore,v=c.chosen;c.view.close();const snapshot=await v.saveRepository.load();let consumed=false;try{await v.saveRepository.load();}catch{consumed=true;}return{slot:v.savedSlot,player:v.environment.player,label:snapshot.slots.find(r=>r.slot===0).label,active:v.session.state(),consumed,unchanged:await c.before()};});
+ const rereads=await page.evaluate(()=>window.__restore.reads);
+ assert.deepEqual(rereads,['manifest','chapter:'+before[0].chapterId]);checks++;
  assert.equal(transferred.player,factionIdentity.selected);
  assert.equal(transferred.slot,0);assert.equal(transferred.label,'<img src=x onerror=alert(1)>');assert.equal(transferred.active,'active');assert.equal(transferred.consumed,true);assert.deepEqual(transferred.unchanged,before);checks++;
  await reset();await page.evaluate(()=>window.__restore.seed(4));await mount();await page.locator('[data-save-slot="4"]').click();await page.waitForFunction(()=>window.__restore.settled);
@@ -78,7 +82,7 @@ try{
  await reset();await page.evaluate(()=>{window.__restore.staticFailure=true;});const staticBefore=await page.evaluate(()=>window.__restore.before());await mount();
  assert.equal(await row.count(),0);assert.deepEqual(await page.evaluate(()=>window.__restore.before()),staticBefore);
  await page.evaluate(()=>{window.__restore.staticFailure=false;});await root.getByRole('button',{name:'重新檢查',exact:true}).click();await row.waitFor();checks++;
- await reset();await page.evaluate(()=>window.__restore.empty());await mount();assert.match(await root.textContent(),/目前沒有本機存檔/);assert.equal(await row.count(),0);checks++;
+ await reset();await page.evaluate(()=>window.__restore.empty());await mount();assert.match(await root.textContent(),/目前沒有本機存檔/);assert.equal(await row.count(),0);assert.equal(await page.evaluate(()=>window.__restore.calls),0);checks++;
  await reset();await page.evaluate(()=>{const c=window.__restore;c.hold=true;c.mount();});await page.waitForFunction(()=>!!window.__restore.release);
  const readsBeforeCancel=await page.evaluate(()=>window.__ownedDatabases.length);await root.click({button:'right'});await page.evaluate(()=>{window.__restore.hold=false;window.__restore.release();});
  await page.waitForFunction(()=>window.__restore.settled&&window.__restore.sessions.every(s=>s.state()==='closed'));

@@ -370,6 +370,7 @@ export class MapView {
   clampCam() {
     const c = this.cam;
     const world = this.getWorldDefinition();
+    if (!world) return; // 標題／讀檔窗尚無地圖，resize 不改相機。
     // MAP-EXT E6: clamp in tile-pixel space with the extent-corner offset
     // (origin: identical to the old bounds).
     const ox = (world.minX ?? 0) * world.tileSize, oy = (world.minY ?? 0) * world.tileSize;
