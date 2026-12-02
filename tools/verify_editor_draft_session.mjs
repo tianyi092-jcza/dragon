@@ -38,11 +38,10 @@ try {
     const original = app.games[method].bind(app.games);
     app.games[method] = (...args) => { const value = original(...args); calls++; return value; };
   }
-  const writePorts = Object.fromEntries(['installedSources', 'availableLibrary', 'adminCopies', 'authorCopies'].map(key => [key, app[key]]));
+  const writePorts = Object.fromEntries(['installedSources', 'availableLibrary', 'authorCopies'].map(key => [key, app[key]]));
   const registry = () => ({ definition: () => ({ registryId: 'owned-fixture' }), status() { calls++; return { ownedFixture: 'registry' }; } });
   const installReadSeams = () => {
     app.installedSources = registry(); app.availableLibrary = registry();
-    app.adminCopies = { query() { calls++; return { ownedFixture: 'admin-copy' }; } };
     app.authorCopies = { query() { calls++; return { ownedFixture: 'author-copy' }; } };
     app.publicationProducer = {}; // Explicit status-data seams, not publication proof.
     app.publishOperations = { query() { calls++; return { gameId: game, releaseId: actor }; } };
@@ -59,7 +58,7 @@ try {
     return { status: response.status, body: await response.json() };
   }
   const routes = [[`/api/games/${game}/draft?revision=1`, false], [`/api/games/${game}/draft/operations/owned-operation-key`, false], [`/api/games/${game}/draft/save`, true], [stagePath, false], [libraryPath + '?revision=1', false]];
-  routes.push(['/api/games', false], ['/api/admin/games', false, 'admin'], ['/api/admin/source', false, 'admin'], ['/api/admin/library', false, 'admin'], [adminCopyPath, false, 'admin'], [authorCopyPath, false]);
+  routes.push(['/api/games', false], ['/api/admin/games', false, 'admin'], ['/api/admin/source', false, 'admin'], ['/api/admin/library', false, 'admin'], [authorCopyPath, false]);
   const publishStatusPath = `/api/games/${game}/publish-operations/owned-status-operation`;
   const managementStatusPath = `/api/admin/games/${game}/management-operations/owned-status-operation`;
   routes.push([publishStatusPath, false], [managementStatusPath, false, 'admin'], [managementStatusPath + '/distribution', false, 'admin']);
@@ -112,7 +111,7 @@ try {
     assert.equal(calls, count); assert.deepEqual(session(), before); checks++;
   }
   installReadSeams();
-  for (const [path, role] of [['/api/admin/games', 'author'], ['/api/admin/source', 'author'], ['/api/admin/library', 'author'], [adminCopyPath, 'author'], [authorCopyPath, 'admin']]) {
+  for (const [path, role] of [['/api/admin/games', 'author'], ['/api/admin/source', 'author'], ['/api/admin/library', 'author']]) {
     storage.sql.exec('UPDATE users SET role=? WHERE id=?', role, actor);
     seed(); const before = session(), count = calls;
     assert.equal((await request(path)).status, 403);
@@ -125,7 +124,6 @@ try {
   for (const [path, port, method, role] of [
     ['/api/admin/source', app.installedSources, 'status', 'admin'],
     ['/api/admin/library', app.availableLibrary, 'status', 'admin'],
-    [adminCopyPath, app.adminCopies, 'query', 'admin'],
     [authorCopyPath, app.authorCopies, 'query', 'author'],
     [publishStatusPath, app.publishOperations, 'query', 'author'],
     [managementStatusPath, app.management, 'query', 'admin'],

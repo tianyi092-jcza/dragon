@@ -1,19 +1,12 @@
 // Presentation adapter only. The service owns source validation, copy leases and CAS.
-// B6（工作台結構合同 §2）：兩條既有伺服器管線共用這一份協議實現。
-//   mode 'minimal'（工作台級「新建遊戲」）：POST /api/games，只複製底層地圖
-//     （含據點），章節與武將庫為空。
-//   mode 'full'（管理員「複製遊戲」）：POST /api/admin/copies，地圖＋章節＋武將
-//     全套複製；registryId 由 GET /api/admin/source 讀取，使用者不選來源。
-// 兩者都保留租約與冪等鍵：失去回應時只查詢原鍵，不另建第二份。
-export function createCopyController({ api, authority, work, isBusy, publish, gotoGame, onCreated = () => {}, storage = globalThis.sessionStorage, confirm = text => globalThis.confirm(text), mode = 'minimal' }) {
-  const full = mode === 'full';
-  const label = full ? '完整副本' : '新遊戲';
-  const reservePath = full ? '/api/admin/copies' : '/api/games';
-  const operationPath = key => full ? '/api/admin/copies/' + encodeURIComponent(key) : '/api/games/create/' + encodeURIComponent(key);
+export function createCopyController({ api, authority, work, isBusy, publish, gotoGame, storage = globalThis.sessionStorage, confirm = text => globalThis.confirm(text) }) {
+  const label = '新遊戲';
+  const reservePath = '/api/games';
+  const operationPath = key => '/api/games/create/' + encodeURIComponent(key);
   let actor = null, generation = 0, operation = null, summary = null, games = [], broken = false, needsQuery = false;
   let name = '', introduction = '', message = '', restored = false;
-  const permitted = () => actor && actor === authority() && (full ? actor.user.role === 'admin' : ['admin', 'author'].includes(actor.user.role)) && !actor.user.mustChangePassword;
-  const storeKey = () => (full ? 'editor-fullcopy-operation:' : 'editor-copy-operation:') + actor.user.id;
+  const permitted = () => actor && actor === authority() && ['admin', 'author'].includes(actor.user.role) && !actor.user.mustChangePassword;
+  const storeKey = () => 'editor-copy-operation:' + actor.user.id;
   const validKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(value);
   const revision = value => typeof value === 'string' && /^[1-9][0-9]{0,63}$/.test(value);
   const ticket = () => ({ actor, generation });
@@ -32,7 +25,6 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
       name: allowed ? name : '', introduction: allowed ? introduction : '',
       games: allowed ? games.map(row => ({ ...row })) : [],
       message: allowed ? message : '', locked,
-      conversionDetails: allowed && full ? summary?.conversionDetails ?? '' : '',
       // 追蹤期間面板會顯示自動核對的進度；不需要任何「續」按鈕（用戶要求）。
       tracking: allowed && !restored && tracking(),
       // 失敗不得靜默消失（用戶要求）：彈窗留著並列出原因，使用者按「確認」才關。
@@ -61,7 +53,6 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
     COPY_LEASE_LOST: '複製階段逾時（單次執行超過 5 分鐘）',
     COPY_BASELINE_PROOF: '來源基準校驗未通過',
     COPY_RECEIPT_CORRUPT: '複製回執校驗未通過',
-    COPY_SINGLETON_EXISTS: '已有基礎複製遊戲，請先刪除後再複製',
   });
   const reasonText = code => typeof code === 'string' && code.length > 0
     ? (reasons[code] ?? '複製失敗（' + code + '）')
@@ -85,28 +76,7 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
     const leaseUntil = Number.isSafeInteger(data.leaseUntil) && data.leaseUntil >= 0 ? data.leaseUntil : 0;
     const failedCode = typeof data.failedCode === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(data.failedCode) ? data.failedCode : null;
     if (revision(data.draftRevision)) {
-      let conversionDetails = '';
-      if (full && data.chapterConversion !== undefined) {
-        const conversion = data.chapterConversion;
-        if (conversion?.version !== 1 || !Array.isArray(conversion.labels) || !Array.isArray(conversion.capitals) ||
-            !conversion.labels.every(row => typeof row?.chapterId === 'string' && typeof row.sourceName === 'string' &&
-              (row.sourceNumber === null || typeof row.sourceNumber === 'string') && typeof row.number === 'string' && typeof row.name === 'string') ||
-            !conversion.capitals.every(row => typeof row?.chapterId === 'string' && typeof row.cityName === 'string' &&
-              Number.isInteger(row.cityIdx) && (row.before === null || Number.isInteger(row.before)) && Number.isInteger(row.after)) ||
-            (conversion.duplicates !== undefined && (!Array.isArray(conversion.duplicates) || !conversion.duplicates.every(row =>
-              typeof row?.chapterId === 'string' && typeof row.monarchName === 'string' && Number.isInteger(row.keptFactionIdx) && Number.isInteger(row.discardedFactionIdx) &&
-              (row.reason !== 'shared-capital' || typeof row.cityName === 'string')))))
-          throw new Error('複製已回報完成，但章節轉換明細格式無效；請保留原操作查詢。');
-        const labels = new Map(conversion.labels.map(row => [row.chapterId, row]));
-        conversionDetails = ['章節編號／名稱轉換（原件不變）',
-          ...conversion.labels.map(row => `${row.sourceNumber ?? '未編號'}「${row.sourceName || '未命名'}」 → ${row.number}「${row.name}」`),
-          '', `首都歸屬修正：${conversion.capitals.length} 項（只修改新副本）`,
-          ...conversion.capitals.map(row => `章節 ${labels.get(row.chapterId)?.number ?? '未知'}「${row.cityName}」：原始所屬值 ${row.before ?? '空城'} → ${row.after}`),
-          '', `勢力丟棄：${conversion.duplicates?.length ?? 0} 項（同章同君主或共用首都保留第一個，不合併資源）`,
-          ...(conversion.duplicates ?? []).map(row => `章節 ${labels.get(row.chapterId)?.number ?? '未知'}「${row.monarchName}」：保留原序號 ${row.keptFactionIdx + 1}，丟棄 ${row.discardedFactionIdx + 1}${row.reason === 'shared-capital' ? `（共用首都「${row.cityName}」）` : ''}`),
-        ].join('\n');
-      }
-      return { gameId: data.gameId, draftRevision: data.draftRevision, objects, leaseUntil, conversionDetails };
+      return { gameId: data.gameId, draftRevision: data.draftRevision, objects, leaseUntil };
     }
     if (!['pending', 'running', 'canceled', 'failed'].includes(data.state) || !revision(data.rowRevision)) throw new Error('新建狀態回應無效。');
     return { gameId: data.gameId, state: data.state, rowRevision: data.rowRevision, objects, leaseUntil, failedCode, failedDetail: typeof data.failedDetail === 'string' ? data.failedDetail : null };
@@ -162,13 +132,6 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
       return null;
     }
   }
-  // full 模式的來源註冊識別由服務端已登記的底層資源決定；客戶端不選來源。
-  async function fullBody() {
-    const data = await api('/api/admin/source');
-    const registryId = data?.definition?.registryId;
-    if (typeof registryId !== 'string' || !registryId || registryId.length > 128) throw new Error('底層資源登記回應無效；本次未提交。');
-    return { registryId, name, introduction };
-  }
   async function create() {
     if (broken) throw new Error('本機保留的上次操作記錄不可讀，不能另建；請先恢復原關聯儲存。');
     // 有原鍵但結果未知（reload 後 summary 遺失、或回應被代理層切斷）：只能續用同一個原鍵，
@@ -182,20 +145,10 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
     };
     if (!validText(name, 8, true) || !validText(introduction, 100, false)) throw new Error('名稱去掉首尾空白後須為 1–8 個字，簡介最多 100 個字；不能含控制字元。');
     const t = ticket();
-    // 名稱先驗（full 模式）：先與自己的遊戲清單比對，重複就不發任何請求，
-    // 直接在上方訊息區說明；服務端仍是唯一權威（其它擁有者的名稱由 409 兜底）。
-    if (full) {
-      const wanted = name.trim().normalize('NFC');
-      let list = null;
-      try { list = await api('/api/games'); } catch { list = null; }
-      const taken = Array.isArray(list?.games) && list.games.some(game => typeof game?.metadata?.name === 'string' && game.metadata.name.normalize('NFC') === wanted);
-      if (taken) { message = '名稱「' + wanted + '」已被另一份遊戲使用；請換一個名稱。'; render(); return; }
-    }
-
     // Resume: an existing uncommitted operation keeps its own name/introduction.
     if (operation && pending()) { return await runExisting(t); }
 
-    const body = full ? await fullBody() : { name, introduction }, key = crypto.randomUUID();
+    const body = { name, introduction }, key = crypto.randomUUID();
     restored = false; operation = key; summary = null; needsQuery = true;
     try { storage.setItem(storeKey(), key); } catch { broken = true; throw new Error('無法保留原鍵；本次未提交。'); }
     name = ''; introduction = ''; message = '正在建立' + label + '，請勿重複提交…'; render();
@@ -213,7 +166,7 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
     if (!valid(t) || operation !== key) return;
     summary = decodeSummary(created); needsQuery = false;
     await runExisting(t);
-    if (valid(t) && summary?.draftRevision) return full ? '遊戲已複製。' : '遊戲已建立。';
+    if (valid(t) && summary?.draftRevision) return '遊戲已建立。';
   }
   // 一筆追蹤真正結案（已建立或已失效）：釋放本機原鍵，下一次載入不會再自動核對。
   function release() { try { storage.removeItem(storeKey()); } catch { /* 清除失敗只影響下一筆追蹤 */ } operation = null; }
@@ -227,7 +180,7 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
       if (data === null || !valid(t) || operation !== key) return;
       summary = decodeSummary(data); needsQuery = false;
     }
-    if (summary.draftRevision) { message = label + '已建立。' + (summary.conversionDetails ? '章節編號、名稱與首都轉換已記錄，請查看「轉換明細」。' : ''); release(); if (!full) await ownGames(t); render(); return; }
+    if (summary.draftRevision) { message = label + '已建立。'; release(); await ownGames(t); render(); return; }
     if (summary.state === 'canceled') { message = '此原操作已取消，未產生副本。'; render(); return; }
     // 失敗＝服務端已收回這筆操作（名稱也退回了），不保存任何東西；清掉本機原鍵讓名稱可直接重用。
     if (summary.state === 'failed') { message = failedMessage(summary); release(); render(); return; }
@@ -237,11 +190,10 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
     if (!valid(t) || operation !== key || !summary?.draftRevision) return;
     // 已完成：釋放本機原鍵，下一次載入不會再自動核對這筆舊操作。
     release();
-    message = full ? '完整副本已建立；遊戲清單已自動更新，可在「遊戲管理」直接載入。' : '新遊戲已建立，可在下方「我的遊戲」中編輯。';
-    if (summary.conversionDetails) message += '章節編號、名稱與首都轉換已記錄，請查看「轉換明細」。';
-    if (!full) await ownGames(t); else onCreated();
+    message = '新遊戲已建立，可在下方「我的遊戲」中編輯。';
+    await ownGames(t);
     // 回傳給外層：頁面上方的提示要說清楚是什麼完成了，而不是一律「操作完成」。
-    return full ? '複製完成。' : '新遊戲已建立。';
+    return '新遊戲已建立。';
   }
   // 一次到底的自動追蹤（用戶要求：不要再按「續」）。伺服器把 /run 跑在同一個請求裡
   // （5 分鐘租約），代理層會切斷回應但不會中止執行；這裡只依原鍵查詢與重跑，永不另建
@@ -309,10 +261,10 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
     try { return await callback(...args); } catch (error) { if (valid(t)) message = '操作未確認：' + error.message; throw error; } finally { render(); }
   });
   function canLeave(forUnload = false) {
-    return !(name || introduction || resumable()) || !forUnload && confirm((full ? '複製遊戲' : '新建輸入') + '或原操作尚未完成。離開不會自動保存或取消服務操作；仍要離開？');
+    return !(name || introduction || resumable()) || !forUnload && confirm('新建輸入' + '或原操作尚未完成。離開不會自動保存或取消服務操作；仍要離開？');
   }
   const actions = Object.freeze({
-    refresh: action(async () => { const t = ticket(); await queryCopy(t); if (valid(t) && !full) await ownGames(t); }),
+    refresh: action(async () => { const t = ticket(); await queryCopy(t); if (valid(t)) await ownGames(t); }),
     create: action(create),
     // 重新載入後接著跑完手上那一筆原鍵（不建立第二份）。
     resume: action(async () => { if (!operation) return; await runExisting(ticket()); }),
@@ -337,7 +289,7 @@ export function createCopyController({ api, authority, work, isBusy, publish, go
       generation++; actor = next; summary = null; games = []; name = ''; introduction = ''; message = ''; needsQuery = false;
       restore(); restored = Boolean(operation); render();
       // 本機還留著原鍵（重新載入、換分頁）就自動接著核對到完成，不需要人再按一次。
-      // 這是使用者已經按過「複製遊戲」的那一筆，不是在自動開新操作。
+      // 這是使用者已經按過「新建遊戲」的那一筆，不是在自動開新操作。
       if (operation && permitted()) void actions.resume();
     },
     pagehide() { generation++; summary = null; games = []; needsQuery = Boolean(operation); render(); },

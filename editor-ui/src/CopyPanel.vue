@@ -13,7 +13,7 @@ defineProps({ model: Object, actions: Object, busy: Boolean });
       <ElFormItem label="簡介" prop="introduction"><ElInput name="introduction" maxlength="1024" :model-value="model.introduction"
              :disabled="busy || model.locked" @input="actions.setField('introduction', $event)" /></ElFormItem>
       <p class="hint">簡介最多 100 個字，可留空。</p>
-      <p class="hint">新建只複製底層地圖（含據點）：章節與武將庫都是空的，由作者自行建立；管理員要整套複製時用「遊戲管理」的「複製遊戲」。</p>
+      <p class="hint">新建只複製底層地圖（含據點）：章節與武將庫都是空的，由作者自行建立。</p>
       <ElFormItem>
       <ElButton native-type="submit" type="primary" :disabled="busy || model.createDisabled">
         {{ model.resume ? '確認新建（續）' : '確認新建' }}

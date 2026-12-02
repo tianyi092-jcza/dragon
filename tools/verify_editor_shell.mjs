@@ -30,8 +30,9 @@ const publishView = readFileSync('editor-ui/src/PublishPanel.vue', 'utf-8');
 // 已取消界面的孤立組件（ManagementPanel／DeletionPanel／Stage*／Library）不再供給任何 id：
 // 它們不在出貨殼內，讀它們只會製造「面板存在」的假通過。
 const reviewView = readFileSync('editor-ui/src/ReviewPanel.vue', 'utf-8');
-const copyGameView = readFileSync('editor-ui/src/CopyGamePanel.vue', 'utf-8');
-const htmlIds = new Set([...(reviewView + copyGameView + publishView + copyView + html + shell + accountViews + draftView + chaptersView + stageAssetsView + libraryView + strongholdView + baseStrongholdView + mapView + baseMapView + catalogView + generalsView).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+const htmlIds = new Set([...(reviewView + publishView + copyView + html + shell + accountViews + draftView + chaptersView + stageAssetsView + libraryView + strongholdView + baseStrongholdView + mapView + baseMapView + catalogView + generalsView).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+// StrongholdPanel is shared by chapter and game; resolve the actual default prefix in this static lane.
+if (strongholdView.includes("props.chapter?'chapter-stronghold':'stronghold'")) for (const [,suffix] of strongholdView.matchAll(/:id="prefix\+'(-[a-z-]+)'"/g)) htmlIds.add('stronghold'+suffix);
 // Login home: login form + hidden session/menu; no business content outside.
 // 登錄表已統一為基礎用法 ElForm（運行時仍渲染原生 form，外部 client.txt 照常接管）：
 // 這裡只鎖定 id="login" 的表單存在，不鎖定寫法。
@@ -43,13 +44,13 @@ check("session-hidden", shell.includes('<section id="session" :hidden="!state.au
 // three-level workbench structure; cancelled modules keep server capability.
 	// 視圖 id 與面板根節點 id 不是同一件事（歷史名 management-editor 渲染 ReviewPanel 的 review-editor），
 	// 因此逐項登記面板組件，並要求出貨殼真的 import 該組件、且用同一視圖 id 控制顯示。
-	const viewPanels = { "copy": ["CopyPanel", "copy"], "admin": ["AccountsPanel", "admin"], "catalog-editor": ["CatalogPanel", "catalog-editor"], "stronghold-editor": ["StrongholdPanel", "stronghold-editor"], "base-stronghold-editor": ["SystemStrongholdPanel", "base-stronghold-editor"], "generals-editor": ["GeneralsPanel", "generals-editor"], "chapters-editor": ["ChaptersPanel", "chapters-editor"], "publish-editor": ["PublishPanel", "publish-editor"], "management-editor": ["ReviewPanel", "review-editor"], "copy-game-editor": ["CopyGamePanel", "copy-game-editor"] };
+	const viewPanels = { "copy": ["CopyPanel", "copy"], "admin": ["AccountsPanel", "admin"], "catalog-editor": ["CatalogPanel", "catalog-editor"], "stronghold-editor": ["StrongholdPanel", "stronghold-editor"], "base-stronghold-editor": ["SystemStrongholdPanel", "base-stronghold-editor"], "generals-editor": ["GeneralsPanel", "generals-editor"], "chapters-editor": ["ChaptersPanel", "chapters-editor"], "publish-editor": ["PublishPanel", "publish-editor"], "management-editor": ["ReviewPanel", "review-editor"] };
 	for (const [id, [component, root]] of Object.entries(viewPanels)) {
 		check(`view-section:${id}`, htmlIds.has(root) && client.includes(`'${id}'`) && shell.includes(`import ${component} from './${component}.vue'`) && (shell.includes(`state.view !== '${id}'`) || shell.includes(`state.view === '${id}'`)));
 	}
 // 地图双面板共用 BaseMapPanel：根 id 按 gameScoped 动态切换，单独立检查。
 check("view-section:map-panels", baseMapView.includes("'game-map-editor'") && baseMapView.includes("'base-map-editor'") && client.includes("'mapview-editor'") && client.includes("'base-map-editor'") && shell.includes("import BaseMapPanel from './BaseMapPanel.vue'") && shell.includes("state.view === 'mapview-editor'") && shell.includes("state.view === 'base-map-editor'"));
-for (const label of ["新建遊戲", "遊戲管理", "用戶管理", "遊戲資源", "城池據點", "地圖管理", "武將管理", "遊戲章節", "上架審核", "複製遊戲"]) {
+for (const label of ["新建遊戲", "遊戲管理", "用戶管理", "遊戲資源", "城池據點", "地圖管理", "武將管理", "遊戲章節", "上架審核"]) {
 	check(`view-label:${label}`, client.includes(`'${label}'`));
 }
 check("menu-groups", ["game", "admin"].every(group => client.includes(`'${group}'`)) && !client.includes("'workbench'") && !shell.includes("ElMenuItemGroup") && !shell.includes("工作台級") && !shell.includes("遊戲級"));
@@ -73,10 +74,8 @@ check('accounts-dirty', client.includes('shell.accountDirty()'));
 check('copy-vue-owned', !html.includes('id="copy"') && copyView.includes('id="own-games"') && !client.includes("q('copy-state')"));
 check('copy-controller', client.includes('createCopyController({api') && client.includes('copyUI.canLeave(forUnload)') && copyView.includes('game.gameId'));
 // B6（工作台結構合同 §2）：工作台級「新建遊戲」只複製地圖（章節與武將庫空），
-// 管理員「複製遊戲」才走既有 /api/admin/copies 整套複製；兩者共用一份協議實現。
 check("copy-create-map-only", copyView.includes('只複製底層地圖') && readFileSync('server/editorapp.js', 'utf-8').includes('profileRevision: FIXED_TEMPLATE_PROFILE'));
-check("copy-mode-split", (() => { const c = readFileSync('editor-ui/src/copy.js', 'utf-8'); return c.includes("mode = 'minimal'") && c.includes("reservePath = full ? '/api/admin/copies' : '/api/games'") && c.includes("'/api/admin/source'") && c.includes('editor-fullcopy-operation:'); })());
-check("admin-fullcopy-ui", copyGameView.includes('id="copy-game-editor"') && copyGameView.includes('id="full-copy-create"') && !draftView.includes('id="draft-full-copy"') && shell.includes(':model="fullCopyModel" :actions="fullCopy"') && client.includes("mode: 'full'") && client.includes('shell.fullCopy') && client.includes('fullCopyUI.canLeave(forUnload)') && client.includes('fullCopyUI.pagehide()'));
+check("retired-builtin-actions", !client.includes('copy-game-editor') && !shell.includes('CopyGamePanel') && !generalsView.includes('generals-import') && !readFileSync('editor-ui/src/copy.js','utf8').includes('/api/admin/copies'));
 // Menu CSS present.
 check("menu-css", css.includes("#menu") && css.includes(".workbench") && css.includes('.workbench [hidden]') && !css.includes('#main'));
 // B2 (§4.6): profile route + last-admin guard + dto fields.

@@ -1,41 +1,41 @@
 # 檢查點日誌
 
-[專案記憶](../AGENTS.md)維護架構、約定、命令及驗證分級。本頁交接本輪工作與證據；歷史收據不代表目前生產狀態或操作授權。
+[專案記憶](../AGENTS.md)維護長期合同與可重用命令；本頁只交接本批改了什麼、如何驗證、哪裡失敗及下一步。以下生產狀態是上次切換時的收據，不是即時巡檢結果。
 
-## GAMEBAR｜本地收口
+## FORMAL-ONLY｜玩家與編輯器移除內置遊戲（本地候選，未部署）
 
-玩家 GameBar 的 15 批拆分到據點查看為止；遺留問題已另行收口。`web/src/ui/gamebar.js` 從 8,944 行減至 2,901 行，留下全局輸入優先級、地圖鎖和時鐘協調。**不再為減少行數拆分。** 本批交付玩家程式、測試與對應 Trial bundle；不含正式資料變更或生產部署。
+**結果**：玩家入口只認已上架遊戲；管理員不能再完整複製內置遊戲或以它覆蓋武將庫。普通新建與首次系統模板初始化保留。不遷移或清除既有遊戲、存檔、歷史歸檔與逆向樣本。實作驗證時未上線；後續提交範圍與檢查見下。
 
-### 交付與驗證
-
-下列是實作批次的結果，不是本次整理文件時重新執行的測試。介面模組在 `web/src/ui/`；編成與行軍的正式寫入在 `web/src/game/`。
-
-| 工作流 | 關鍵文件與已驗邊界 |
+| 路徑 | 改動與本地驗證 |
 | --- | --- |
-| 展示與系統選單 | `listdialog.js`、`gamebarminimap.js`、`systemmenu.js`、`saveloadmenu.js`、`exitprompt.js`。實測排序維持行身分、行間隙不選、鎖圖與右鍵退層；隔離 IndexedDB 驗空槽禁選、保存、返回標題及重開還原。正式玩家追加不覆寫、舊讀取結果失效另用記憶體夾具驗證。 |
-| 編成、行軍與點城 | `formationmenu.js`、`marchorders.js`、`legionroster.js`、`cityinspection.js` → `playerformation.js`、`playermarch.js`。瀏覽器比較預覽／取消零寫入及確認後三兵池、六隊、主將與固定槽；驗據點／軍師兩種行軍入口的返回層級、委任至占城，以及首都駐軍選單「據點 → 返回 → 軍團」。 |
-| 財政、進言與外交 | `financemenu.js`、`numberkeypad.js`、四個提案模組（`royalproposal.js`、`hostileproposal.js`、`truceproposal.js`、`assistanceproposal.js`）及 `incomingaudience.js`、`envoyreport.js`、`budgetaudience.js`。拆前／後分別核對選擇、顯示結果與提交：宣戰卡關閉才改關係；停戰／協助獲准只派使者；返國結果關閉才結算；來使與預算金額回調不重複。部分瀏覽器場景注入報告或設定判定輸入，不等於自然月結或完整 AI 戰役。 |
-| 卡片與隊列 | `messagecard.js`、`strategicmessagequeue.js`。`tools/verify_strategic_message_fifo.mjs` 驗證舊計時器不關新卡、回標題不觸發結果；A 返回時排入 C，原本等待的 B 仍先顯示，中途不釋放 hold。另用全新 Chromium 驗右鍵和自然逾時各執行一次回調。 |
+| 玩家標題、備份、靜態包 | `web/src/{main.js,player/playercatalog.js,ui/startmenu.js}` 不再預載舊世界或合成目錄首項；空目錄、刷新及失敗均不可開局或讀檔。`reader/staticreleaseformat.js` 統一打包與服務排除規則；舊命名空間只保留正式包仍引用的 40 張季圖。玩家包減少 190 檔，目錄 Chromium 24 項與打包／路由 8 項通過。 |
+| 正式內容相容 | 玩家變更後，以實際正式 1.3 發行在隔離 reader 驗得 19 個不同章 manifest；全新 Chromium 實點首末章開局、分槽保存、重開讀回。第五章關城 road-131 冷讀後接敵；另驗編成預覽／取消零寫入、戰略消息按序返回。不是全戰役，也不是退役候選已上線。 |
+| 編輯器殼與 HTTP | 移除 `CopyGamePanel.vue`、武將覆蓋操作及對應控制器；`server/{admincopy,editorapp}.js` 的退役入口（含查詢、執行、取消）回 410。實際管理員殼顯示 11 項選單，兩入口均不存在。Vue build、生成物 check 與最終 37 個 SFC 的 LSP 通過。 |
+| 模板與發布 | 初次拆除玩家入口後，後台仍經原有 41 檔來源初始化，不能直接刪檔。確認取消兩項管理功能後，改由 `server/templateresources.js` 讀 `server/pinned/{system-base-map,blank-game}.gz.b64.txt`，不含可玩章節或武將庫；離線重算兩份投影 SHA 相符。`verify_retired_editor_game.mjs` 用空 SQLite／臨時桶驗真實服務首次初始化、普通新建（192 城、空武將庫）、重試與退役請求零寫入；`verify_copy_http_roundtrip.mjs --publication-only` 用既有遊戲夾具通過校驗、申請、審核及發布。 |
 
-### 排障與收口結果
+**尚未通過的路徑與下一步**
 
-- **編成失敗仍扣兵（程式修正）**：`tools/verify_player_formation_commit.mjs` 先重現首都及後備落城都不存在時，三池和武將身分已被改寫。`playerformation.js` 改為先找合法落城，再寫兵池、身分與槽。拒絕路徑、正常編成及點城實測通過。這是 Web 命令失敗不消耗資源的約定，不是 DOS 規則結論。
-- **中立外交狀態比對失敗（測試修正）**：在 `b3a7101` 也能重現。唯一差異是首次 tick 依 D2 合同將缺失的調度表物化為 epoch 0 空表。`tools/verify_native_negotiation_consumer.mjs` 現明確斷言整張空表，保留完整劇本、零 RNG、零消息和無 hold 檢查；未改外交消費者。這支與編成提交測試共 22/22 通過。
-- **地圖鎖與相機夾具**：鎖圖後點擊已居中的位置，即使錯誤導航也可能誤判通過。`tools/verify_advisor_lock_browser.mjs` 改為解鎖時核對點擊後的預期座標，鎖定時點另一目的地；連續五個全新 profile 通過。較早一次「未觀測到導航」未能重現，原因未證實。點城基線則是重設相機後仍吸附舊城；移動實體指標後重驗通過，未改遊戲輸入。
-- **舊夾具與不可用服務**：進言測試原先因 mock fetch 缺 `ok`、章地圖資源不全而失敗；修正 `tools/verify_advice_commit_boundary.mjs` 後，從公開入口重驗末句提交。常駐 8444 無應答時，改以隔離 TLS loopback reader 唯讀掛載 dev 分發桶；`tools/verify_grid_war_ai_release.mjs` 通過真實本地發布章《呂布歸天》的准入、遷都、接戰與 TALK。未改常駐服務；本地樣本不是生產驗收。
+1. 空庫服務測試**不等於**完整 dev 冷啟。歷史 staging 仍讀原始來源，`server/available-library.txt` 有 7 個消費程式指紋不符。若接續冷啟驗收，先逐項核對差異與來源，再用系統臨時庫驗；不要手改 SHA 或重建唯一開發庫。
+2. `tools/verify_editor_shell.mjs` 全殼靜態檢查停在帳戶頁舊原生表格斷言；部分歷史整合夾具仍調用退役路由。應依各測試目的改用現行元件或既有遊戲夾具，保留 410 拒寫檢查，不恢復舊功能來讓測試通過。
+3. 未實建 Docker 編輯器映像，無 `lens_diagnostics` 全量結果。部署前仍需在具備 Docker 的環境驗最終映像、初始化及既有正式包；部署與真實資料操作須另行授權。
 
-### 當前阻塞與下一步
+## GAMEBAR-DEPLOY｜上次正式切換（2026-12-02 06:27 UTC）
 
-- 已列的功能遺留均已處理。收口時四個變更 JS/MJS 的路徑 LSP 與語法檢查通過，Trial bundle 二次生成一致；未提供 `lens_diagnostics mode=all`，不計全量診斷通過。歷史 Trial TALK gate 只跑靜態段，未啟用退役後端。
-- 記憶整理僅核對文件、引用與差異。交付前另審 68 個檔案（31 個產品原始碼、34 個測試／夾具、2 份文件、1 個 Trial bundle）；65 個 JS/MJS 語法檢查、29 項相關 Node 回歸及隔離編成瀏覽器測試通過，重建 bundle 位元未變。無新增遷移；開發狀態庫、代理索引、測試收據與依賴目錄不入版。本次授權提交、推送至 `github/main`，不含部署；下一項功能另開批次。
+- `sadcloud:/srv/dragon` 的 editor／player 已切至 `gamebar-4d5b013`。**只部署程式**：內容仍是 1.3、19 章，registry generation 4，release `fac9c0aa-27a5-4f0e-b401-49973bd2928d`。切換前後公開目錄雜湊相同，pin、copy、模板及分發相關八表與一致備份雙向比對無差異。
+- 預驗時只取發行目錄造成載章 503；補齊章索引引用的外部頭像後通過。正式 LF 產物清單 SHA-256 `19111f754ed0401b9c803f9c1bc1ed6bb92bd8c8622e401cf2343792bb9b97e0`，VPS 重建一致。首次探測新歸檔回 404 時未切服務；待 HTTPS 200 且 SHA 相符才繼續。切換後實際 HTTPS 驗過 19 章准入、首末章隔離存讀；第五章行軍接敵另在隔離狀態驗證。
+- 程式回復點 `/srv/dragon/rollback-program-4d5b013/`。回退前重查主機、pin 與服務；不以舊庫覆蓋切換後的寫入。此部署**不含**上節退役改動。GameBar 分工、編成拒寫及夾具排障的歷史詳情見 `git show 4d5b013:docs/checkpoint-journal.md`。
 
-## CHAPTER-WORLD｜已發布的歷史基準
+## MEMORY｜本輪文件整理
 
-2026-12-01 UTC，《臥龍傳·重構》從內容版 1.2 升至 1.3，保留 19 章開局。當次正式站驗了首末章開局與隔離存讀，未驗全戰役。後續 `b3a7101` 推送未再次部署，亦不包含上述本地 GameBar 工作。逐章編譯、舊包相容、道路存讀、備份位置及批准摘要見 `git show b3a7101:docs/checkpoint-journal.md`；操作前仍須重查即時狀態。
+只整理 `AGENTS.md` 與本頁。移除已完成的預驗待部署、後台待決策及逐輪重複測試敘述；把本地候選、已部署程式及未通過路徑分開。文件檢查範圍為相對連結、舊錨點、命令入口與 diff；本輪未重跑上列產品測試、未連生產。
+
+## FORMAL-ONLY-COMMIT｜提交範圍與驗證
+
+使用者授權合為一個提交並推送 `github/main`，不含部署。納入產品碼、必要生成物、兩份可重算的模板投影、測試與文件；沒有新增遷移。不納入代理索引、開發庫、憑據、依賴或執行收據。提交前重新核對兩份投影 SHA；退役路由、空庫建立及打包共 9 項通過，隔離發布鏈另通過。編輯器生成物與授權清單一致，37 個 SFC 診斷通過，Trial bundle 重建無差異。這些結果不解除上列冷啟與映像驗證缺口。
 
 ## 歷史收據與相容錨點
 
-分層地圖早期流水見 `git show 53aa07d:docs/checkpoint-journal.md`；§195–231 見 `git show 22b287b:docs/checkpoint-journal.md`。其餘見[收據缺口](historical-receipts.md)。以下僅承接舊連結。
+分層地圖早期流水見 `git show 53aa07d:docs/checkpoint-journal.md`；§195–231 見 `git show 22b287b:docs/checkpoint-journal.md`；章世界發布交接見 `git show b3a7101:docs/checkpoint-journal.md`。其餘見[收據缺口](historical-receipts.md)。以下保留舊文件連入的錨點。
 
 <a id="184-d2-c实现溢出旁表2bd9排空用户批c本地验证未push"></a><a id="186-d2-event-64p0p1隔离审计与一次性决策包未实施未push"></a>
 <a id="79-sea-ground-1全幅海域基底与地面轮廓"></a><a id="80-atomic-catalog-1单格素材库与单层分类"></a><a id="81-atomic-preview-2分类更正植被核对与32px预览"></a><a id="82-atomic-spring-neutral-3固定春季与中立据点素材"></a><a id="84-map-space-4地图优先布局与对象右键菜单"></a><a id="85-map-space-5紧凑布局与原始比例"></a><a id="87-map-pan-lock-1地图拖动锁定切换"></a><a id="88-city-group-1四套配方与放置接缝待确认"></a><a id="89-city-group-preview-1据点组只读素材展示"></a>

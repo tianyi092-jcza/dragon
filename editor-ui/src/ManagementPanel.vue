@@ -11,7 +11,7 @@ watch(() => props.currentGame, id => { if (!id) onlyCurrent.value = false; });
 <template>
   <section id="management-editor" class="module-card">
     <h3>管理上架、下架與限制</h3>
-    <p>僅管理員可上架已發布的正式版本，不修改或發布他人草稿。下架同時限制；解除仍保持下架，須另行上架。內置遊戲不提供寫入操作。本地管理標記不等於玩家已可見。</p>
+    <p>僅管理員可上架已發布的正式版本，不修改或發布他人草稿。下架同時限制；解除仍保持下架，須另行上架。本地管理標記不等於玩家已可見。</p>
     <ElButton id="management-load" :disabled="busy || model.locked" @click="actions.refresh()">明確讀取目前管理清單</ElButton>
     <p id="management-current-game">目前編輯遊戲：{{ currentGame || '未選擇' }}。僅用於定位清單，不提供編輯權限，也不更換原管理操作目標或修訂。</p>
     <ElCheckbox id="management-current-only" v-model="onlyCurrent" :disabled="busy || model.locked || !currentGame">只顯示目前編輯遊戲（不重新讀取）</ElCheckbox>

@@ -1,5 +1,5 @@
 // b2 发布玩入口（用户裁决 2026-10-10）：同源发布游戏选择→试玩同款运行时→持久存档（按游戏隔离）。
-// 无 API（纯静态）时仅内置一项；published 条目未装配前不在列表中（发布即已编译），不静默回退。
+// 無上架目錄即停止，不從本機資料建立遊戲。
 import { createTrialEnvironment } from "../content/authoring/trialruntime.js";
 
 const status = document.querySelector("#play-status");
@@ -27,12 +27,11 @@ try {
 		entries = (await response.json())?.games ?? null;
 		if (!Array.isArray(entries)) throw new Error("bad list");
 	} catch {
-		entries = [
-			{ gameId: "wolong-builtin", name: "臥龍傳·制霸天下", builtin: true },
-		];
+		fail('上架遊戲目錄暫不可用');
 	}
+	if (!entries.length) fail('暫無上架遊戲');
 	const gameLabel = document.createElement("p");
-	gameLabel.textContent = "選擇遊戲（已發布；未發布前僅內置一項）";
+	gameLabel.textContent = "選擇上架遊戲";
 	const gameSelect = document.createElement("select");
 	gameSelect.id = "play-game";
 	for (const entry of entries) {
@@ -70,7 +69,7 @@ try {
 		chapterSelect.replaceChildren();
 		factionSelect.replaceChildren();
 		const entry = entries.find((e) => e.gameId === gameSelect.value);
-		if (!entry || entry.builtin) return;
+		if (!entry) return;
 		let pin;
 		try {
 			const response = await fetch("/api/published-games", {
@@ -97,7 +96,7 @@ try {
 	async function loadFactions() {
 		factionSelect.replaceChildren();
 		const entry = entries.find((e) => e.gameId === gameSelect.value);
-		if (!entry || entry.builtin || !chapterSelect.value) return;
+		if (!entry || !chapterSelect.value) return;
 		const response = await fetch(
 			`/api/trial-pack?game=${encodeURIComponent(entry.gameId)}&revision=${encodeURIComponent(entry.revision)}&chapter=${encodeURIComponent(chapterSelect.value)}`,
 			{ cache: "no-store" },
@@ -129,12 +128,6 @@ try {
 		try {
 			const entry = entries.find((e) => e.gameId === gameSelect.value);
 			if (!entry) fail("未選擇遊戲");
-			if (entry.builtin) {
-				const { startApp } = await import("../main.js");
-				panel.remove();
-				await startApp(null);
-				return;
-			}
 			const pack = window.__playPack;
 			if (!pack || pack.manifest?.identity?.gameId !== entry.gameId)
 				fail("請先選擇章節");

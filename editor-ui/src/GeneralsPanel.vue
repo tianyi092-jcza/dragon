@@ -9,7 +9,6 @@ import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import { ElInputNumber } from 'element-plus/es/components/input-number/index.mjs';
 import { ElCheckbox } from 'element-plus/es/components/checkbox/index.mjs';
 import { ElDialog } from 'element-plus/es/components/dialog/index.mjs';
-import { ElMessageBox } from 'element-plus/es/components/message-box/index.mjs';
 import { ElTooltip } from 'element-plus/es/components/tooltip/index.mjs';
 import { vLoading } from 'element-plus/es/components/loading/index.mjs';
 import { loadingSvg } from './loading.js';
@@ -54,8 +53,6 @@ const libraryReady = computed(() => Array.isArray(library.value));
 const canLoad = computed(() => !props.busy && Boolean(gameId.value));
 const locked = computed(() => Boolean(props.busy) || !props.model || !page.value || !libraryReady.value);
 const portraits = computed(() => page.value?.portraits ?? null);
-// 来源由服务端读取；空白新游戏也能导入。单次原子请求使用全局 Loading。
-const canImport = computed(() => !props.busy && supported.value && !editing.value);
 const albumReady = computed(() => Array.isArray(portraits.value));
 
 const columns = [
@@ -124,19 +121,6 @@ function startEdit(row) {
 }
 function cancelEdit() { editing.value = null; failure.value = ''; }
 
-// 從內置遊戲覆蓋導入；控制器確認後送一次請求，成功重讀。
-async function importRecords() {
-  if (!canImport.value) return;
-  status.value = ''; failure.value = '';
-  try {
-    const reply = await props.actions.generalCopyImport(text => ElMessageBox.confirm(text, '覆蓋武將庫', {
-      type: 'warning', confirmButtonText: '確認覆蓋', cancelButtonText: '取消',
-    }).then(() => true, () => false));
-    if (typeof reply === 'string') status.value = reply;
-  } catch (error) {
-    failure.value = (error && error.message) || '導入未完成（原因未回報）。';
-  }
-}
 
 // 只校驗作者本次改動：導入來的原版 0 值（專長 0 合法）不改就不拦。
 function validate(row, patch) {
@@ -223,7 +207,6 @@ watch([albumPage, albumSearch], () => { if (albumGrid.value) albumGrid.value.scr
   <section id="generals-editor" class="module-card">
     <div class="module-toolbar">
       <ElButton id="generals-load" :disabled="!canLoad" @click="load()">加載</ElButton>
-      <ElButton id="generals-import" :disabled="!canImport" @click="importRecords()">從內置遊戲導入</ElButton>
       <ElInput id="generals-search" v-model="search" type="search" placeholder="搜尋姓名／字" aria-label="搜尋姓名／字" :disabled="!supported" />
       <span id="generals-status" role="status" class="generals-status">{{ failure || status }}</span>
     </div>
@@ -245,10 +228,10 @@ watch([albumPage, albumSearch], () => { if (albumGrid.value) albumGrid.value.scr
           </div>
         </template>
       </ElTableColumn>
-      <template #empty><p class="empty-state">{{ search ? '沒有符合的武將；清空搜尋可看全部。' : '武將庫是空的；可按「從內置遊戲導入」初始化。' }}</p></template>
+      <template #empty><p class="empty-state">{{ search ? '沒有符合的武將；清空搜尋可看全部。' : '本遊戲尚無武將。' }}</p></template>
     </ElTable>
     </div>
-    <p v-else-if="supported" id="generals-unsupported" class="generals-note">本遊戲尚無武將庫（父表）；可從內置遊戲導入。</p>
+    <p v-else-if="supported" id="generals-unsupported" class="generals-note">本遊戲尚無武將庫。</p>
     <p v-else id="generals-unloaded" class="generals-note">先按「加載」讀取這款遊戲的武將資料。</p>
     <ListPagination v-if="supported && libraryReady" id="generals-pagination" v-model:current-page="currentPage" v-model:page-size="pageSize" :total="total" :disabled="busy" />
     <ElDialog v-if="albumOpen" id="generals-portrait-dialog" class="generals-portrait-dialog" :model-value="true" :show-close="false" :close-on-click-modal="false" :close-on-press-escape="false" width="min(900px, 94vw)" top="5vh" aria-label="選擇頭像">

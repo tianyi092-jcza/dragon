@@ -38,8 +38,6 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
   let copyGameId = null, copyDigest = null, copyUpdatedAt = null, copySubmission = null, copyValidation = null, copyTicket = null;
   // F2 副本页读投影（加法）：GET /copy 全量数据的显示投影，与 draft 修订读完全隔离。
   let copyData = null, copyValidationDigest = null, copyPortraits = null;
-  // 保留旧 DTO/clearCopyImport 接口形状；新覆盖导入不产生批次进度。
-  let copyImportProgress = null;
   const input = () => ({ name: fields.name, introduction: fields.introduction });
   const resourceLimits = { money: [-8388608, 8388607], reserve_cav: [0, 65535], reserve_arc: [0, 65535], reserve_inf: [0, 65535] };
   let resourceInputs = [], definitions = null, definitionReferences = null, chapterPeople = null, definitionLibrary = [], waterGroups = null, waterMembers = null, waterCandidates = null;
@@ -412,7 +410,6 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
           cities: copyData.cities.map(row => ({ ...row })),
           placements: Object.fromEntries((copyData.map?.placements ?? []).filter(place => place && typeof place.cityId === 'string' && place.cityId && Number.isInteger(place.x) && Number.isInteger(place.y)).map(place => [place.cityId, { x: place.x, y: place.y }])),
           generals: copyData.generals === null ? null : copyData.generals.map(row => ({ ...row })),
-          import: copyImportProgress === null ? null : { ...copyImportProgress },
           portraits: copyPortraits === null ? null : copyPortraits.map(row => ({ ...row })),
           attributes: { independent:copyData.independent, known: true, locked: locked || isBusy(), chapters: copyData.chapters.map(chapter => {
             const staged = startInputs.get(chapter.chapterId) ?? {}, saved = chapter.startDate;
@@ -449,7 +446,7 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
   function clearFields() { resourceInputs = []; startInputs.clear(); clearDefinitions(); Object.assign(fields, { gameId: '', revision: '', name: '', introduction: '', chapterId: '' }); }
   function setIdentity(next) {
     if (identity === next) { render(); return; } generation++; decorLocked = false; baseUnlocked = false; minimap = null; mapAtlas = null; mapWindow = null; mapScene = null; decorationSelection = null; identity = next;
-    if (next && owner !== next.user.id) { owner = next.user.id; games = []; loaded = null; attempt = null; badJournal = false; chapters = []; resources = []; copyGameId = null; copyDigest = null; copyUpdatedAt = null; copySubmission = null; copyValidation = null; copyTicket = null; copyData = null; copyPortraits = null; copyImportProgress = null; copyValidationDigest = null; clearFields(); restore(); }
+    if (next && owner !== next.user.id) { owner = next.user.id; games = []; loaded = null; attempt = null; badJournal = false; chapters = []; resources = []; copyGameId = null; copyDigest = null; copyUpdatedAt = null; copySubmission = null; copyValidation = null; copyTicket = null; copyData = null; copyPortraits = null; copyValidationDigest = null; clearFields(); restore(); }
     else if (next && !attempt) restore();
     // Expiry hides the projection, not falsely acknowledging or resubmitting input.
     render();
@@ -1045,21 +1042,6 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
   }
   // 副本页共用头像相册（加法）：游戏级只读，不读修订不走武将表；切游戏时清空。
   // 内置来源在服务端完整转换并原子替换；不读取目标章槽，不分批破坏旧库。
-  async function generalCopyImport(confirmReplace = confirm) {
-    if (isBusy() || !permitted() || !copyLoadedForGame()) throw new Error('請先載入本遊戲的副本武將資料。');
-    const gameId = fields.gameId, valid = ticket();
-    if (!await confirmReplace('將從內置遊戲重新建立本遊戲的武將庫，覆蓋現有全部武將資料。\n自訂武將及姓名、字、號、能力、頭像等修改將被移除；字、號重新留空。\n同名取首次記錄；被移除武將的章節引用須在發布前處理。是否繼續？')) return;
-    if (!valid() || fields.gameId !== gameId) return;
-    return action(async () => {
-      const result = await api('/api/games/' + gameId + '/copy/import-generals', {});
-      if (!valid() || fields.gameId !== gameId) return;
-      if (!result || result.gameId !== gameId || !hexDigest(result.copyDigest)) throw new Error('導入回應未確認，請重新載入副本核對結果。');
-      await loadCopyInner(gameId, valid);
-      if (!valid() || fields.gameId !== gameId) return;
-      return '已從內置遊戲導入 ' + copyData.generals.length + ' 名武將並重讀副本。';
-    });
-  }
-  function clearCopyImport() { if (isBusy()) return; copyImportProgress = null; render(); }
   async function loadCopyPortraits() {
     if (isBusy() || !permitted() || !copyLoadedForGame()) throw new Error('請先載入本遊戲的副本資料。');
     const gameId = fields.gameId, valid = ticket();
@@ -1517,7 +1499,7 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
   function selectedGame() { return permitted() ? (attempt?.gameId ?? loaded?.gameId ?? fields.gameId) || null : null; }
   function adoptGame(gameId) {
     if (!permitted() || selectedGame() === gameId || attempt || badJournal) return;
-    clearDefinitions(); fields.gameId = gameId; loaded = null; chapters = []; resources = []; resourceInputs = []; copyData = null; copyPortraits = null; copyImportProgress = null; fields.name = ''; fields.introduction = ''; fields.chapterId = ''; fields.revision = games.find(game => game.gameId === gameId)?.draftRevision ?? ''; generation++; render();
+    clearDefinitions(); fields.gameId = gameId; loaded = null; chapters = []; resources = []; resourceInputs = []; copyData = null; copyPortraits = null; fields.name = ''; fields.introduction = ''; fields.chapterId = ''; fields.revision = games.find(game => game.gameId === gameId)?.draftRevision ?? ''; generation++; render();
   }
   function setField(name, value) {
     if (!permitted() || isBusy() || typeof value !== 'string') return;
@@ -2688,7 +2670,7 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
       decorationSelection = null;
       message = '已清除窗口選取；素材勾選、位移錨點與輸入保持。';
       render();
-    }, takeDecorationSelection, decorationPick: (x, y) => action(() => readDecorationSelection(x, y, 1, 1, 'top')), decorationSelection: (x, y, width, height, mode) => action(() => readDecorationSelection(x, y, width, height, mode)), mapWindowStep: (dx, dy) => action(() => moveMapWindow(dx, dy, 'window')), mapWindowPan: (dx, dy) => action(() => moveMapWindow(dx, dy, 'tile')), locateInstance: instanceId => action(() => locateInstance(instanceId)), locateMinimapCell: (x, y) => action(() => locateMinimapCell(x, y)), redrawMapWindow: drawMapWindow, previewMapWindowPan, drawMaterialPreview, drawPlacementPreview, drawShiftPreview, mapAtlas: season => action(() => readMapAtlas(season)), mapScene: (x, y, width, height) => action(() => readMapWindow(x, y, width, height, '1111', true)), mapWindow: (x, y, width, height) => action(() => readMapWindow(x, y, width, height)), mapLayer: setMapLayer, decorLock: setDecorLocked, baseUnlock: setBaseUnlocked, basePage: setBasePage, baseFill: (cells, tile, geography) => action(() => submitBaseFill(cells, tile, geography)), removeInstances: selection => action(() => submitMaterial('decoration-remove', selection)), split: instanceId => action(() => submitMaterial('decoration-split', instanceId)), place: (materialId, variantRef, x, y, waterClass) => action(() => submitMaterial('decoration-place', materialId, { variantRef, x, y, waterClass })), reorder: (selection, direction) => action(() => submitMaterial('decoration-reorder', selection, { direction })), translate: (selection, dx, dy) => action(() => submitMaterial('decoration-translate', selection, { dx, dy })), material: (op, selection) => action(() => submitMaterial(op, selection)), chapterCity: (op, chapterId, cityId) => action(() => submitChapterCity(op, chapterId, cityId)), cityRename: cityId => action(() => renameCity(cityId)), citySave: (cityId, patch) => action(() => saveCity(cityId, patch)), minimap: () => action(readMinimap), redrawMinimap: drawMinimap, waterCreate: (memberIds, baseCells, visible) => action(() => submitWaterChange('water-create', null, visible, { memberIds, baseCells })), waterSplit: (groupId, memberIds, baseCells) => action(() => submitWaterChange('water-split', groupId, undefined, { memberIds, baseCells })), waterMerge: (groupIds, visible) => action(() => submitWaterChange('water-merge', groupIds, visible)), waterRename: groupId => action(() => submitWaterChange('water-rename', groupId)), waterVisibility: (groupId, visible) => action(() => submitWaterChange('water-visibility', groupId, visible)), person: (op, chapterId, generalId, included, field) => action(() => submitPerson(op, chapterId, generalId, included, field)), refresh: () => action(refreshGames), load: () => action(load), cancelEdits, save: () => action(() => submit()), query: () => action(query), retry: () => action(() => submit(true)), chooseGame, setField, setResource, chapter, createChapter, setChapterCreateField, createFaction, setFactionCreateField, trial, saveCopyModule, readCopySubmission, validateCopy, submitCopy, loadCopy, saveCopyPage, setCopyField, setCopyResource, copyChapter, createCopyChapter, createNumberedCopyChapter, cancelCopyEdits, cityCopySave, cityCopyRemove, cityCopyCreate, generalCopySave, generalCopyImport, clearCopyImport, loadCopyPortraits, setCopyStartInput, cancelCopyStartInput, saveCopyChapterStart, saveCopyChapterLabels, chapterWorldCommand, resetCopyChapter, saveCopyFactionSetup, saveCopyPlayerOpening, saveCopyResourcePeople, saveCopyGeneralArrival, saveCopyGeneralSettings, createCopyFaction, copyDiplomacy, setChapterInputDirty, copyCityFaction, copyCityNumbers, copyCapital, copyGeneralFaction, copyGovernor, copyDiplomat, copyBlockers, copyRenameGeneral, copyGeneralPortrait, copyStrategist, copyClearStrategist, copyMonarch, copySucceedMonarch, copyDisbandFaction, copyMapId, submitCopyMapEdits, copyMapEdit, selectDefinition, setDefinitionField, chooseDefinitionPortrait, toggleImport, clearImportSelection, importGenerals: () => action(importGenerals), definitionPortraits: () => action(readDefinitionPortraits), saveDefinition: () => action(() => submitDefinition()), deleteDefinition: () => action(() => submitDefinition(true)) },
+    }, takeDecorationSelection, decorationPick: (x, y) => action(() => readDecorationSelection(x, y, 1, 1, 'top')), decorationSelection: (x, y, width, height, mode) => action(() => readDecorationSelection(x, y, width, height, mode)), mapWindowStep: (dx, dy) => action(() => moveMapWindow(dx, dy, 'window')), mapWindowPan: (dx, dy) => action(() => moveMapWindow(dx, dy, 'tile')), locateInstance: instanceId => action(() => locateInstance(instanceId)), locateMinimapCell: (x, y) => action(() => locateMinimapCell(x, y)), redrawMapWindow: drawMapWindow, previewMapWindowPan, drawMaterialPreview, drawPlacementPreview, drawShiftPreview, mapAtlas: season => action(() => readMapAtlas(season)), mapScene: (x, y, width, height) => action(() => readMapWindow(x, y, width, height, '1111', true)), mapWindow: (x, y, width, height) => action(() => readMapWindow(x, y, width, height)), mapLayer: setMapLayer, decorLock: setDecorLocked, baseUnlock: setBaseUnlocked, basePage: setBasePage, baseFill: (cells, tile, geography) => action(() => submitBaseFill(cells, tile, geography)), removeInstances: selection => action(() => submitMaterial('decoration-remove', selection)), split: instanceId => action(() => submitMaterial('decoration-split', instanceId)), place: (materialId, variantRef, x, y, waterClass) => action(() => submitMaterial('decoration-place', materialId, { variantRef, x, y, waterClass })), reorder: (selection, direction) => action(() => submitMaterial('decoration-reorder', selection, { direction })), translate: (selection, dx, dy) => action(() => submitMaterial('decoration-translate', selection, { dx, dy })), material: (op, selection) => action(() => submitMaterial(op, selection)), chapterCity: (op, chapterId, cityId) => action(() => submitChapterCity(op, chapterId, cityId)), cityRename: cityId => action(() => renameCity(cityId)), citySave: (cityId, patch) => action(() => saveCity(cityId, patch)), minimap: () => action(readMinimap), redrawMinimap: drawMinimap, waterCreate: (memberIds, baseCells, visible) => action(() => submitWaterChange('water-create', null, visible, { memberIds, baseCells })), waterSplit: (groupId, memberIds, baseCells) => action(() => submitWaterChange('water-split', groupId, undefined, { memberIds, baseCells })), waterMerge: (groupIds, visible) => action(() => submitWaterChange('water-merge', groupIds, visible)), waterRename: groupId => action(() => submitWaterChange('water-rename', groupId)), waterVisibility: (groupId, visible) => action(() => submitWaterChange('water-visibility', groupId, visible)), person: (op, chapterId, generalId, included, field) => action(() => submitPerson(op, chapterId, generalId, included, field)), refresh: () => action(refreshGames), load: () => action(load), cancelEdits, save: () => action(() => submit()), query: () => action(query), retry: () => action(() => submit(true)), chooseGame, setField, setResource, chapter, createChapter, setChapterCreateField, createFaction, setFactionCreateField, trial, saveCopyModule, readCopySubmission, validateCopy, submitCopy, loadCopy, saveCopyPage, setCopyField, setCopyResource, copyChapter, createCopyChapter, createNumberedCopyChapter, cancelCopyEdits, cityCopySave, cityCopyRemove, cityCopyCreate, generalCopySave, loadCopyPortraits, setCopyStartInput, cancelCopyStartInput, saveCopyChapterStart, saveCopyChapterLabels, chapterWorldCommand, resetCopyChapter, saveCopyFactionSetup, saveCopyPlayerOpening, saveCopyResourcePeople, saveCopyGeneralArrival, saveCopyGeneralSettings, createCopyFaction, copyDiplomacy, setChapterInputDirty, copyCityFaction, copyCityNumbers, copyCapital, copyGeneralFaction, copyGovernor, copyDiplomat, copyBlockers, copyRenameGeneral, copyGeneralPortrait, copyStrategist, copyClearStrategist, copyMonarch, copySucceedMonarch, copyDisbandFaction, copyMapId, submitCopyMapEdits, copyMapEdit, selectDefinition, setDefinitionField, chooseDefinitionPortrait, toggleImport, clearImportSelection, importGenerals: () => action(importGenerals), definitionPortraits: () => action(readDefinitionPortraits), saveDefinition: () => action(() => submitDefinition()), deleteDefinition: () => action(() => submitDefinition(true)) },
     setIdentity, render, canLeave, gotoGame, selectedGame, adoptGame,
     canAdoptGame(gameId) { return permitted() && !badJournal && (!attempt || attempt.gameId === gameId); },
     savedContext() { return permitted() && loaded?.verifiedRead && !attempt && !badJournal ? { gameId: loaded.gameId, draftRevision: loaded.draftRevision, dirty: dirty() } : null; },
@@ -2699,7 +2681,7 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
       else return;
       message = '服務已確認改密並撤銷舊會話。這不代表原保存成功或失敗；確認放棄後載入明確修訂。'; render();
     },
-    clearForLogout() { generation++; loaded = null; attempt = null; chapters = []; resources = []; games = []; copyData = null; copyPortraits = null; copyImportProgress = null; copyValidationDigest = null; clearFields(); render(); },
+    clearForLogout() { generation++; loaded = null; attempt = null; chapters = []; resources = []; games = []; copyData = null; copyPortraits = null; copyValidationDigest = null; clearFields(); render(); },
     // 服務端已回執的物理刪除（不是清單遺漏）：丟掉對它的保留上下文，頂部「當前遊戲」只剩可選的遊戲。
     // 未確認的原操作仍保留──那個要能查詢或重試，不能被一次 UI 通知抹掉。
     forgetGame(gameId) {
@@ -2708,7 +2690,7 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
       if (attempt && attempt.gameId === gameId) { render(); return false; }
       if (fields.gameId !== gameId && loaded?.gameId !== gameId && gameContext?.current() !== gameId) { render(); return false; }
       generation++; loaded = null; chapters = []; resources = []; badJournal = false;
-      if (copyGameId === gameId) { copyGameId = null; copyDigest = null; copyUpdatedAt = null; copySubmission = null; copyValidation = null; copyTicket = null; copyData = null; copyValidationDigest = null; copyPortraits = null; copyImportProgress = null; }
+      if (copyGameId === gameId) { copyGameId = null; copyDigest = null; copyUpdatedAt = null; copySubmission = null; copyValidation = null; copyTicket = null; copyData = null; copyValidationDigest = null; copyPortraits = null; }
       clearFields(); persist();
       if (gameContext?.current() === gameId) { try { gameContext.reset?.(); } catch { /* 選取清除失敗不推翻已成立的刪除。 */ } }
       message = '該遊戲已被物理刪除，已清空它的編輯上下文；請重新選擇要編輯的遊戲。';

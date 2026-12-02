@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { buildStaticRelease, STATIC_RELEASE_FILE } from "../vps/static-release.mjs";
+import { retiredGameFile } from '../reader/staticreleaseformat.js';
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,11 +29,7 @@ const excluded = new Set([
   "柔光白羽金柄羽扇.png",
 ]);
 function include(path) {
-  // Unified-map authoring inputs are not player runtime assets (37–41 MiB).
-  // Keep them in Git/VPS editor sources, not Workers Static Assets. Do not
-  // generically skip large files: an oversized runtime asset must still fail.
-  if (/^content\/builtin\/compiled\/[^/]+\/game-source\.json$/.test(path))
-    return false;
+  if (retiredGameFile(path)) return false;
   if (excluded.has(path) || /(^|\/)[.]/.test(path)) return false;
   if (/\.(log|psd|npy|pyc)$/i.test(path) || path.endsWith("logs_webserver.txt"))
     return false;

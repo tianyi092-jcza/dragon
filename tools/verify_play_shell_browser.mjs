@@ -37,8 +37,8 @@ try {
 	});
 	check("pin-revision", pin.revision, manifest.identity.draftRevision);
 	const listed = await (await fetch(`${base}/api/published-games`)).json();
-	check("list-two", listed.games.length, 2);
-	check("builtin-first", listed.games[0].gameId, "wolong-builtin");
+	check("listed-only", listed.games.length, 1);
+	check("published-first", listed.games[0].gameId, "play-smoke-1");
 	const shell = await (await fetch(`${base}/play`)).text();
 	check("shell-boot", shell.includes("/src/editor/playapp.js"), true);
 	const { chromium } = createRequire(import.meta.url)(
@@ -53,11 +53,11 @@ try {
 		});
 		await page.goto(`${base}/play`, { waitUntil: "load" });
 		await page.waitForFunction(
-			() => document.querySelectorAll("#play-game option").length === 2,
+			() => document.querySelectorAll("#play-game option").length === 1,
 			null,
 			{ timeout: 30000 },
 		);
-		check("chooser-two-games", true, true);
+		check("chooser-published-only", true, true);
 		await page.selectOption("#play-game", "play-smoke-1");
 		await page.waitForFunction(
 			() => document.querySelectorAll("#play-chapter option").length > 0,

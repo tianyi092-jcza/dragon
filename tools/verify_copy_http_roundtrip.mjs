@@ -89,15 +89,11 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   assert.equal((await call('/api/admin/source/install', {}, admin)).status, 200);
   const installed = await call('/api/admin/source', undefined, admin);
   assert.equal(installed.status, 200);
-  // Missing template cannot create either kind or fall back to the pinned map.
-  for (const full of [false, true]) {
+  assert.equal((await call('/api/admin/copies', {}, admin)).status, 410);
+  {
     const key = randomUUID();
-    const reserved = await call(full ? '/api/admin/copies' : '/api/games', {
-      ...(full ? { registryId: installed.data.definition.registryId } : {}), name: full ? '缺模板甲' : '缺模板乙', introduction: '隔離拒絕驗證',
-    }, admin, { 'Idempotency-Key': key });
-    assert.equal(reserved.status, 202, JSON.stringify(reserved.data));
-    const refused = await call((full ? '/api/admin/copies/' : '/api/games/create/') + key + '/run', {}, admin, { 'If-Match': '"1"' });
-    assert.equal(refused.status, 409);
+    assert.equal((await call('/api/games', {name:'缺模板',introduction:''},admin,{'Idempotency-Key':key})).status,202);
+    const refused = await call('/api/games/create/'+key+'/run',{},admin,{'If-Match':'"1"'});
     assert.equal(refused.data.error, 'BASE_MAP_NOT_INITIALIZED');
   }
   assert.equal(storage.sql.exec('SELECT COUNT(*) AS n FROM content_games').toArray()[0].n, 0);
@@ -107,14 +103,25 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   const templateT1 = established.data.snapshot;
   const mapData = game => Object.fromEntries(['map', 'cities', 'componentDefinitions', 'compatibilityAssets', 'selectionGroups', 'mapEditorAssets', 'mapOrigin'].map(key => [key, game[key]]));
   const copyKey = randomUUID();
-  const copy = await call('/api/admin/copies', { registryId: installed.data.definition.registryId, name: '链路', introduction: 'HTTP回放' }, admin, { 'Idempotency-Key': copyKey });
+  const copy = await call('/api/games', { name: '链路', introduction: 'HTTP回放' }, admin, { 'Idempotency-Key': copyKey });
   assert.equal(copy.status, 202);
-  const run = await call('/api/admin/copies/' + copyKey + '/run', {}, admin, { 'If-Match': '"1"' });
+  const run = await call('/api/games/create/' + copyKey + '/run', {}, admin, { 'If-Match': '"1"' });
   assert.equal(run.status, 200);
   const gameId = run.data.gameId;
   assert.match(gameId, /^[a-f0-9-]{36}$/);
 
-  // 完整复制成功即有 copy 主表，不依赖首次页面 ensure。
+  // Historical copy fixture in temporary SQLite only, not a reachable production import route.
+  const {createPinnedCopyLoader}=await import('./editor_trusted_copy.mjs');
+  const {initializeCopyChapters}=await import('../server/copychapters.js');
+  const {initializeCopyGenerals}=await import('../server/copygenerals.js');
+  const {instantiateSystemBaseMap}=await import('../server/systembasemap.js');
+  const {overlayBaseCityIdentity}=await import('../web/src/content/authoring/gamesource.js');
+  const ownerId=storage.sql.exec('SELECT owner_id FROM game_copies WHERE game_id=?',gameId).toArray()[0].owner_id;
+  const historical=initializeCopyChapters(initializeCopyGenerals((await createPinnedCopyLoader()({gameId,ownerId})).game));
+  const sample=instantiateSystemBaseMap(historical,templateT1,sha);
+  overlayBaseCityIdentity(sample,historical,{copyPictures:true}); sample.metadata={name:'链路',introduction:'HTTP回放'};
+  const fixtureText=JSON.stringify(sample);
+  storage.sql.exec('UPDATE game_copies SET data_json=?,copy_digest=? WHERE game_id=?',fixtureText,sha(fixtureText),gameId);
   const initialized = await call(`/api/games/${gameId}/copy`, undefined, admin);
   assert.equal(initialized.status, 200);
   assert.equal(initialized.data.data.mapOrigin.digest, templateT1.digest);
@@ -140,10 +147,10 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   const original = got.data.data.generals[generalId];
   assert.equal((await call(`/api/games/${gameId}/copy`, { module: 'generals', patch: { upsert: { [generalId]: { name: '測試改名' } } } }, admin)).status, 200);
   const imported = await call(`/api/games/${gameId}/copy/import-generals`, {}, admin);
-  assert.equal(imported.status, 200, JSON.stringify(imported.data));
+  assert.equal(imported.status, 410, JSON.stringify(imported.data));
   const reread = await call(`/api/games/${gameId}/copy`, undefined, admin);
-  assert.deepEqual(reread.data.data.generals[generalId], original);
-  assert.equal((await call(`/api/games/${gameId}/copy/import-generals`, { generals: {} }, admin)).status, 422);
+  assert.deepEqual(reread.data.data.generals[generalId], {...original, name:'測試改名'});
+  assert.equal((await call(`/api/games/${gameId}/copy/import-generals`, { generals: {} }, admin)).status, 410);
 
   // 模块存：只改 metadata，摘要必变。
   const w = await call(`/api/games/${gameId}/copy`, { module: 'metadata', patch: { name: '链路改名', introduction: 'HTTP回放改后' } }, admin);
@@ -372,11 +379,11 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   assert.ok(Number.isInteger(blank.data.data.cities[cityId].max_prod));
   assert.ok(Number.isInteger(blank.data.data.cities[cityId].growth));
   const importedBlank = await call(`/api/games/${newId}/copy/import-generals`, {}, admin);
-  assert.equal(importedBlank.status, 200, JSON.stringify(importedBlank.data));
+  assert.equal(importedBlank.status, 410, JSON.stringify(importedBlank.data));
   const blankRead = await call(`/api/games/${newId}/copy`, undefined, admin);
-  assert.equal(Object.keys(blankRead.data.data.generals).length, 466);
+  assert.equal(Object.keys(blankRead.data.data.generals).length, 0);
   assert.deepEqual(blankRead.data.data.cities, blank.data.data.cities);
-  assert.deepEqual((await call(`/api/games/${gameId}/copy`, undefined, admin)).data.data.generals, got.data.data.generals);
+  assert.deepEqual((await call(`/api/games/${gameId}/copy`, undefined, admin)).data.data.generals, reread.data.data.generals);
   // Save actual T2 map edit, then C uses T2 while A/B keep independent T1 copies.
   const changedMap = await call('/api/admin/base-map/save', { edits: mapEdits }, admin);
   assert.equal(changedMap.status, 200, JSON.stringify(changedMap.data).slice(0, 300));
@@ -390,7 +397,7 @@ test('copy 全链路：建游戏→ensure幂等→模块存→检验→提交→
   assert.equal(c.data.data.mapOrigin.digest, templateT2.digest);
   assert.deepEqual(c.data.data.map, templateT2.template.content.map);
   // Committed retries after T2 return the original receipt, without reseeding.
-  assert.deepEqual((await call('/api/admin/copies/' + copyKey + '/run', {}, admin, { 'If-Match': '"1"' })).data, run.data);
+  assert.deepEqual((await call('/api/games/create/' + copyKey + '/run', {}, admin, { 'If-Match': '"1"' })).data, run.data);
   assert.deepEqual((await call('/api/games/create/' + newKey + '/run', {}, admin, { 'If-Match': '"1"' })).data, created.data);
   assert.deepEqual(mapData((await call(`/api/games/${gameId}/copy`, undefined, admin)).data.data), mapData(publishedGame));
   assert.deepEqual(mapData((await call(`/api/games/${newId}/copy`, undefined, admin)).data.data), mapData(blank.data.data));

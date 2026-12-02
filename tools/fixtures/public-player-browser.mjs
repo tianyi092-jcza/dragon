@@ -152,17 +152,10 @@ export function createPublicPlayerBrowserProbe({ browser, origin, gameId, chapte
       page = await context.newPage(); page.setDefaultTimeout(90000);
       await page.goto(origin + '/'); await title();
       await page.locator('.player-catalog option[value="' + gameId + '"]').waitFor({state:'attached'});
-      assert.equal(await page.locator('.player-catalog select').inputValue(), 'wolong-builtin');
-      // 現行產品口徑（2026-11）：內置仍是默認首項，量產遊戲上架後只是多一個可選項；
-      // 兩者必須同時出現在下拉框，且選中量產遊戲要真的開那一局（而不是回落到內置）。
+      assert.equal(await page.locator('.player-catalog select').inputValue(), gameId);
       const catalogOptions = await page.locator('.player-catalog select option').evaluateAll(nodes => nodes.map(node => ({ value: node.value, label: node.textContent })));
-      assert.equal(catalogOptions.length, 2);
-      assert.equal(catalogOptions[0].value, 'wolong-builtin');
-      assert.match(catalogOptions[0].label, /（内置）$/);
-      assert.equal(catalogOptions[1].value, gameId);
-      assert.equal(catalogOptions[1].label, index.name);
-      assert.doesNotMatch(catalogOptions[1].label, /自建/);
-      checks.push('builtin stays the default first option while the published own game is a second selectable entry labelled with its own name only');
+      assert.deepEqual(catalogOptions, [{ value: gameId, label: index.name }]);
+      checks.push('title offers only the listed game with its own name');
       await page.locator('.player-catalog-notice').click();
       const announcements = page.getByRole('dialog',{name:'發布資訊'}); await announcements.waitFor();
       assert.equal(await page.locator('.player-catalog select').isDisabled(),true);

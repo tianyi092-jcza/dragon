@@ -251,69 +251,7 @@ test('suicide flag merges into slot attr bit4 on assign and person set, other bi
   assert.equal(s3.chapters.ch1.state.generals.find(g => g?.generalId === LG).attr, 0x80);
 });
 
-test('generalCopyImport ignores target native slots and posts one builtin replacement request', async () => {
-  const h = harness(); await selectGame(h);
-  const chapter = (id, slots) => ({ chapterId: id, state: { name: id, start: { year: 184, month: 1, day: 1 },
-    factions: [{ idx: 0, money: 100, reserve_cav: 1, reserve_arc: 2, reserve_inf: 3, monarch_idx: 0, advisor_idx: null, diplomat_idx: 1, capital: 0 }],
-    generals: slots, cities: [{ idx: 0, name: '城甲', faction: 0, governor: 1, troops: 10, prod: 20, troops_cap: 100, max_prod: 50, growth: 3, defence: 4 }] } });
-  const native = (idx, name, over = {}) => ({ idx, name, hao: '字', faction: 0, portrait: 5, attr: 0x90, ability: { siege: 0, field: 2, naval: 0, force: 8, lead: 7, politics: 8 }, ...over });
-  const data = { ...copyData({ generals: {} }),
-    chapterOrder: ['ch1', 'ch2'],
-    chapters: { ch1: chapter('ch1', [native(0, '張梁'), native(1, '何進'), { idx: 127, name: '留', hao: '', faction: null }]),
-      ch2: chapter('ch2', [native(0, '張梁'), native(1, '張寶', { attr: 0x80, portrait: 0 })]) } };
-  h.response(() => ({ gameId, copyDigest: DIGEST_A, updatedAt: null, data }));
-  await h.actions.loadCopy();
-  const reply = await h.actions.generalCopyImport();
-  assert.equal(reply, '已從內置遊戲導入 0 名武將並重讀副本。');
-  assert.deepEqual(posts(h), [{}]);
-  assert.equal(h.calls.find(call => call.body).path, '/api/games/' + gameId + '/copy/import-generals');
-  assert.equal(h.errors.length, 0);
-});
-
-test('generalCopyImport sends no target records or artificial batch progress', async () => {
-  const h = harness(); await selectGame(h);
-  // 130 个不重名原生记录（两章各 65 槽，idx 保持 0..127）→ 64 + 64 + 2 三批。
-  const slotAt = (offset, i) => ({ idx: i, name: '將' + String(offset + i).padStart(3, '0'), hao: '', faction: 0, portrait: 0, attr: 0x80,
-    ability: { siege: 1, field: 1, naval: 0, force: 2, lead: 2, politics: 2 } });
-  const chapter = (id, offset) => ({ chapterId: id, state: { name: id, start: { year: 184, month: 1, day: 1 },
-    factions: [{ idx: 0, money: 100, reserve_cav: 1, reserve_arc: 2, reserve_inf: 3, monarch_idx: 0, advisor_idx: null, diplomat_idx: 1, capital: 0 }],
-    generals: Array.from({ length: 65 }, (_, i) => slotAt(offset, i)),
-    cities: [{ idx: 0, name: '城甲', faction: 0, governor: 1, troops: 10, prod: 20, troops_cap: 100, max_prod: 50, growth: 3, defence: 4 }] } });
-  h.response(() => ({ gameId, copyDigest: DIGEST_A, updatedAt: null, data: { ...copyData({ generals: {} }), chapterOrder: ['ch1', 'ch2'], chapters: { ch1: chapter('ch1', 0), ch2: chapter('ch2', 65) } } }));
-  await h.actions.loadCopy();
-  const beforeImport = h.calls.length;
-  const original = h.actions.generalCopySave;
-  assert.equal(typeof original, 'function');
-  const reply = await h.actions.generalCopyImport();
-  assert.equal(reply, '已從內置遊戲導入 0 名武將並重讀副本。');
-  assert.deepEqual(posts(h), [{}]);
-  assert.equal(h.errors.length, 0);
-  assert.ok(h.calls.slice(beforeImport).every(call => call.options?.feedback !== 'progress'));
-  assert.deepEqual(h.progress, []);
-});
-
-test('failed builtin replacement does not clear the displayed library or claim partial success', async () => {
-  const h = harness(); await selectGame(h);
-  const data = copyData({ generals: {} });
-  data.chapters.ch1.state.generals = Array.from({ length: 65 }, (_, idx) => ({ idx, name: `新將${idx}`, hao: '', faction: null }));
-  h.response(() => ({ gameId, copyDigest: DIGEST_A, data }));
-  await h.actions.loadCopy();
-  const beforeImport = h.calls.length;
-  h.response(() => { throw new Error('fixture replacement failed'); });
-  await h.actions.generalCopyImport();
-  assert.equal(h.calls.slice(beforeImport).length, 1);
-  assert.deepEqual(h.model().copy.page.generals, []);
-  assert.equal(h.errors.length, 1);
-  assert.match(h.errors[0].message, /replacement failed/);
-});
-
-test('generalCopyImport can overwrite an existing library', async () => {
-  const h = harness(); await selectGame(h);
-  h.response(() => ({ gameId, copyDigest: DIGEST_A, updatedAt: null, data: copyData() }));
-  await h.actions.loadCopy();
-  await h.actions.generalCopyImport();
-  assert.deepEqual(posts(h), [{}]);
-});
+test('no overwrite-from-builtin action', () => { assert.equal(harness().actions.generalCopyImport, undefined); });
 
 test('copy generals import creates hashed ids, resolves portraits and leaves 字/号 empty', () => {
   const id = freshStore();

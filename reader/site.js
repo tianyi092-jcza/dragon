@@ -1,6 +1,7 @@
 // Same-origin player site only. No editor authority, upload or publication API.
 // Ordinary home requests remain Static Assets; formal entry pins its program.
 import reader from './worker.js';
+import { retiredGameFile } from './staticreleaseformat.js';
 import programAssets from './programassets.js';
 import programEntry from './programentry.js';
 export default {
@@ -15,6 +16,9 @@ export default {
       return reader.fetch(request, env);
     if (pathname === '/program-assets' || pathname.startsWith('/program-assets/'))
       return programAssets.fetch(request, env);
+    let path;
+    try { path = decodeURIComponent(pathname.slice(1)); } catch { return new Response(null, { status: 404 }); }
+    if (retiredGameFile(path)) return new Response(null, { status: 404 });
     return env.ASSETS.fetch(request);
   },
 };

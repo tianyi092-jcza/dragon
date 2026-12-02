@@ -408,7 +408,7 @@ const routes = {
       if (pin?.gameId !== gameId || typeof pin.name !== "string" || !/^[1-9]\d*$/.test(pin.revision ?? "") || typeof pin.sourceDigest !== "string" || !Array.isArray(pin.chapters)) throw new RangeError(`corrupt publish record: ${gameId}`);
       pins.push(pin);
     }
-    json(res, { games: [{ gameId: "wolong-builtin", name: "卧龙传·制霸天下", builtin: true }, ...pins] });
+    json(res, { games: pins });
   },
   // Immutable snapshot only: an explicit revision never reads the latest draft.
   "GET /api/trial-pack": (res, _body, query) => {

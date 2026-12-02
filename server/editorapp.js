@@ -15,7 +15,7 @@ import { OwnedRuntimeAssets } from './runtimeassets.js';
 import { installedSourcePolicy, installedAvailableLibraryPolicy, isIsolatedChapterSourcePolicy } from './sourcecatalogpolicy.js';
 import availableLibraryManifest from './available-library.txt';
 import { AdminFullCopy } from './admincopy.js';
-import { createPinnedCopyLoader } from '../tools/editor_trusted_copy.mjs';
+import { loadInitialTemplate, loadBlankBaseline } from './templateresources.js';
 import { FIXED_TEMPLATE_PROFILE, mapExtentOptionFor } from './copyprofile.js';
 import { GameSnapshotVerifier } from './snapshots.js';
 import { PrivateDrafts } from './drafts.js';
@@ -24,9 +24,6 @@ import {materializeChapterWorld} from './chapterworldsource.js';
 import {encodeChapterPackRows} from './chapterpackrows.js';
 import { GameCopyStore } from './gamecopy.js';
 import { SystemBaseMapStore } from './systembasemapstore.js';
-import { readInstalledEditorSource } from '../tools/editor_builtin_source.mjs';
-import { convertInstalledSystemBaseMap } from '../tools/system_base_map_conversion.mjs';
-import { BUILTIN_RESOURCES } from '../web/src/content/builtinresources.generated.js';
 import { FixedCopyDataCompiler } from './datacompiler.js';
 import { FixedCopyImages } from './copyimages.js';
 import { FixedCopyImageJobs } from './imagejobs.js';
@@ -177,7 +174,6 @@ export function createEditorApplication(PlatformBase, { runtimeStager, frozenPub
   if (isolatedCopySource !== undefined && (!isIsolatedChapterSourcePolicy(isolatedCopySource.policy) || typeof isolatedCopySource.createCopyLoader !== 'function'))
     throw new TypeError('trusted independently branded chapter source required');
   const copySourcePolicy = isolatedCopySource?.policy;
-  const createCopyLoader = isolatedCopySource?.createCopyLoader ?? createPinnedCopyLoader;
   if (readSharedPortrait !== undefined && typeof readSharedPortrait !== 'function') throw new TypeError('trusted shared portrait reader required');
   // 刪除後的 R2 回收埠（方案 B）：只清本遊戲的位元組與在架指針條目，不是刪除權限。
   if (purgeReclaimer !== undefined && typeof purgeReclaimer !== 'function') throw new TypeError('trusted purge reclaimer required');
@@ -213,18 +209,12 @@ return class EditorMetadata extends PlatformBase {
       this.sql.exec('CREATE TABLE IF NOT EXISTS operations (actor TEXT NOT NULL, op_key TEXT NOT NULL, request_digest TEXT NOT NULL, sealed_result TEXT NOT NULL, epoch INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY(actor,op_key))');
     });
     // Fixed-copy drafts and bounded stage artifacts only; runtime/Trial/publish stay closed.
-    let copies, runtimeAssets = null;
+    let runtimeAssets = null;
     this.games = new GameMetadataStore({ storage: ctx.storage, principal: hash => this.principal(hash),
       verifySnapshot: env.EDITOR_BLOBS ? context => new GameSnapshotVerifier({ blobs: this.blobs }).verify(context.tokenHash, context) : undefined,
       recoverAllocation: (hash, cap) => {
-        if (!copies) { fail(503, 'COPY_NOT_CONFIGURED'); }
-        try { return copies.resolveAllocation(hash, cap); }
-        catch (error) {
-          // Only an unrecognized private capability may try the other owner.
-          // Never hide a recognized lease's revocation, expiry or role failure.
-          if (!(error instanceof HttpError) || error.code !== 'COPY_LEASE_REQUIRED' || !this.authorCopies) throw error;
-          return this.authorCopies.resolveAllocation(hash, cap);
-        }
+        if (!this.authorCopies) { fail(503, 'COPY_NOT_CONFIGURED'); }
+        return this.authorCopies.resolveAllocation(hash, cap);
       } });
     // Reuses permanent content reservation slots; historical 'copy' namespace name is not a copy capability.
     this.management = new GameManagement({ storage: ctx.storage, principal: hash => this.principal(hash), operationGuard: (actor, key) => this.contentKey(actor, key, 'copy') });
@@ -263,19 +253,10 @@ return class EditorMetadata extends PlatformBase {
     // T1–T8 简化副本：copy 单套可变草稿（无修订号），单写者覆盖写。
     this.gameCopies = new GameCopyStore({ storage: ctx.storage, principal: hash => this.principal(hash), games: this.games });
     this.systemBaseMap = new SystemBaseMapStore({ storage: ctx.storage, principal: hash => this.principal(hash),
-      loadInitialTemplate: async tokenHash => {
-        if (!this.installedSources) fail(503, 'BASE_MAP_SOURCE_UNAVAILABLE');
-        const catalog = this.installedSources;
-        const captured = await catalog.loadFull(tokenHash, catalog.definition().registryId);
-        catalog.assertCapture(tokenHash, captured);
-        const source = readInstalledEditorSource(BUILTIN_RESOURCES, path => Buffer.from(captured.readWeb(path)));
-        const { template } = convertInstalledSystemBaseMap(source, BUILTIN_RESOURCES.sourceDigest);
-        catalog.assertCapture(tokenHash, captured);
-        return template;
-      } });
+      loadInitialTemplate });
     // T6 试运行已取消：不再实例化 TrialSessions，所有 /api/trial/* 一律 410。
     this.trialSessions = null;
-    this.blobs = null; this.installedSources = null; this.adminCopies = null; this.authorCopies = null; this.privateDrafts = null; this.stageApi = null; this.availableLibrary = null; this.libraryBrowser = null; this.libraryAssets = null;
+    this.blobs = null; this.installedSources = null; this.authorCopies = null; this.privateDrafts = null; this.stageApi = null; this.availableLibrary = null; this.libraryBrowser = null; this.libraryAssets = null;
     if (env.EDITOR_BLOBS) {
       const maxBytes = env.EDITOR_BLOB_MAX_BYTES === undefined ? 16 * 1024 * 1024 : Number(env.EDITOR_BLOB_MAX_BYTES);
       // Optional per-owner game cap; unset keeps the historical unlimited behaviour.
@@ -294,23 +275,9 @@ return class EditorMetadata extends PlatformBase {
       // 而不放寬 availableLibrary 的安裝／登記權限（install 另有 admin 守衛）。
       this.libraryBrowser = new InstalledSourceCatalog({ storage: ctx.storage, bucket: env.EDITOR_BLOBS, principal: hash => this.principal(hash), policy: libraryPolicy, readRole: ['admin', 'author'] });
       this.#bootstrapLibrary(env);
-      copies = this.adminCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: this.installedSources, games: this.games, blobs: this.blobs, leaseMs: 300000, chapterWorlds:chapterPublication, gameLimit, createCopyLoader, captureBaseMap: () => this.systemBaseMap.capture() });
       const authorSource = new InstalledSourceCatalog({ storage: ctx.storage, bucket: env.EDITOR_BLOBS, principal: hash => this.principal(hash), policy, readRole: ['admin', 'author'] });
       this.readCopyMapAtlas = (tokenHash, path) => authorSource.readRole(tokenHash, path);
-      this.loadBuiltinGeneralSource = async (tokenHash, gameId) => {
-        const actor = this.principal(tokenHash);
-        const source = await authorSource.loadFull(tokenHash, authorSource.definition().registryId);
-        authorSource.assertCapture(tokenHash, source);
-        const { game } = await createCopyLoader({ readWeb: source.readWeb })({ gameId, ownerId: actor.id });
-        authorSource.assertCapture(tokenHash, source);
-        return game;
-      };
-      // Web 產品決定 2026-11（工作台結構合同 §2／批次 B6，取代 2026-10-31 的
-      // 「新建遊戲產出完整 20 章副本」）：工作台級「新建遊戲」只複製底層地圖
-      // （含據點），章節與武將庫為空（FIXED_TEMPLATE_PROFILE）；管理員「複製遊戲」
-      // 才整套複製（地圖＋章節＋武將），走既有 /api/admin/copies 完整副本管線。
-      // 兩種 profile 的歷史行仍各自按其 profile 讀取。
-      this.authorCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: authorSource, games: this.games, blobs: this.blobs, leaseMs: 300000, roles: ['admin', 'author'], profileRevision: FIXED_TEMPLATE_PROFILE, chapterWorlds:chapterPublication, gameLimit, createCopyLoader, captureBaseMap: () => this.systemBaseMap.capture() });
+      this.authorCopies = new AdminFullCopy({ storage: ctx.storage, principal: hash => this.principal(hash), catalog: authorSource, games: this.games, blobs: this.blobs, leaseMs: 300000, roles: ['admin', 'author'], profileRevision: FIXED_TEMPLATE_PROFILE, chapterWorlds:chapterPublication, gameLimit, loadBlankBaseline, captureBaseMap: () => this.systemBaseMap.capture() });
       this.commandTargets = new HttpCommandTargets(ctx.storage, env.EDITOR_REQUEST_KEY);
       ctx.storage.transactionSync(() => this.sql.exec('CREATE TABLE IF NOT EXISTS copy_http_commands (actor TEXT NOT NULL, op_key TEXT NOT NULL, request_digest TEXT NOT NULL, auth_epoch INTEGER NOT NULL, PRIMARY KEY(actor,op_key))'));
       this.privateDrafts = new PrivateDrafts({ storage: ctx.storage, principal: hash => this.principal(hash), games: this.games, blobs: this.blobs, definition: () => this.installedSources.definition(), operationGuard: (actor, key) => this.contentKey(actor, key, 'draft'),
@@ -414,8 +381,7 @@ return class EditorMetadata extends PlatformBase {
   #isPlayRoute(method, path) { return isLegacyPlayRoute(method, path); }
   #getPlayAnonymous(url, path) {
     if (path === '/api/published-games') {
-      // Node parity: query ignored; builtin head first, registry pins after.
-      return response({ games: [{ gameId: 'wolong-builtin', name: '卧龙传·制霸天下', builtin: true }, ...this.publishedGames.list()] });
+      return response({ games: this.publishedGames.list() });
     }
     if (path === '/api/announcements') {
       for (const key of url.searchParams.keys()) { if (key !== 'cursor') { fail(422, 'ANNOUNCE_QUERY'); } }
@@ -701,7 +667,7 @@ return class EditorMetadata extends PlatformBase {
     this.touch(tokenHash, policy); return response({ accounts: this.sql.exec('SELECT * FROM users ORDER BY account').toArray().map(dto) });
   }
   async #getManagementCopy(rt) {
-    const { method, url, tokenHash, user, policy, managementQuery, copyPath, authorCopyPath } = rt;
+    const { method, url, tokenHash, user, policy, managementQuery, authorCopyPath } = rt;
     // 上架申請的逐步進度：只讀本次 op key 的服務端記錄；沒有記錄不代表失敗。
     const publicationProgress = /^\/api\/games\/([a-f0-9-]{36}|wolong-builtin)\/publish-operations\/([A-Za-z0-9_-]{16,128})\/progress$/.exec(url.pathname);
     if (method === 'GET' && publicationProgress) {
@@ -743,7 +709,6 @@ return class EditorMetadata extends PlatformBase {
       this.touch(tokenHash, policy); return response(result);
     }
     if (method === 'GET' && managementQuery) { if (url.search) { fail(422, 'MANAGEMENT_QUERY'); } const result = this.management.query(tokenHash, managementQuery[1], managementQuery[2]); this.touch(tokenHash, policy); return response(result); }
-    if (method === 'GET' && copyPath && !copyPath[2]) { this.copyAccess(tokenHash); const result = this.adminCopies.query(tokenHash, copyPath[1]); this.touch(tokenHash, policy); return response(result); }
     if (method === 'GET' && authorCopyPath && !authorCopyPath[2]) { this.authorCopyAccess(tokenHash); const result = this.authorCopies.query(tokenHash, authorCopyPath[1]); this.touch(tokenHash, policy); return response(result); }
     return null;
   }
@@ -904,9 +869,9 @@ return class EditorMetadata extends PlatformBase {
       if (url.search) fail(422, 'BASE_MAP_QUERY');
       const snapshot = this.systemBaseMap.read(tokenHash);
       this.touch(tokenHash, policy);
-      if (!snapshot) return response({ snapshot: null, blessed: this.adminCopies.blessed(tokenHash) });
+      if (!snapshot) return response({ snapshot: null, blessed: this.authorCopies.blessed(tokenHash) });
       const { version, digest, template, updatedAt } = snapshot;
-      return response({ snapshot: { version, digest, cities: template.content.cities, updatedAt }, blessed: this.adminCopies.blessed(tokenHash) });
+      return response({ snapshot: { version, digest, cities: template.content.cities, updatedAt }, blessed: this.authorCopies.blessed(tokenHash) });
     }
     if (method === 'GET' && path === '/api/admin/accounts') { return this.#getAdminAccounts(rt); }
     if (method === 'GET' && path === '/api/games') { const games = this.games.listOwn(tokenHash); this.touch(tokenHash, policy); return response({ games }); }
@@ -1241,14 +1206,6 @@ return class EditorMetadata extends PlatformBase {
       if (this.distributionDrain) await this.#advanceDistribution();
       return response(approved);
     }
-    if (sub === 'import-generals') {
-      fields(value, []);
-      this.gameCopies.read(tokenHash, gameId); // 先验目标归属，再读受信内置来源。
-      if (!this.loadBuiltinGeneralSource) fail(503, 'COPY_NOT_CONFIGURED');
-      const source = await this.loadBuiltinGeneralSource(tokenHash, gameId);
-      this.touch(tokenHash, policy);
-      return response(this.gameCopies.replaceGenerals(tokenHash, gameId, source));
-    }
     if (sub === 'ensure') {
       // B4 迁移/首建：draft 头修订只种一次，已有 copy 行直接返回不覆盖。
       fields(value, []);
@@ -1558,7 +1515,7 @@ return class EditorMetadata extends PlatformBase {
     return response({ ...(await this.availableLibrary.install(tokenHash, staged.registryId, staged.root, request.headers.get('Idempotency-Key'))), mode: 'STAGED_AVAILABLE_LIBRARY_NOT_Q69_CLOSURE', unresolvedReferences: 20 });
   }
   async #postEntryRoutes(rt) {
-    const { request, tokenHash, user, policy, url, path, value, managementPath, reviewPath, deletionPath, purgePath, stagePath, copyPath, authorCopyPath, draftPath } = rt;
+    const { request, tokenHash, user, policy, url, path, value, managementPath, reviewPath, deletionPath, purgePath, stagePath, authorCopyPath, draftPath } = rt;
     const gameCopyHit = await this.#postGameCopy(rt);
     if (gameCopyHit) { return gameCopyHit; }
     if (path === '/api/city-pictures') { return this.#postCityPictures(rt); }
@@ -1598,10 +1555,11 @@ return class EditorMetadata extends PlatformBase {
     if (path === '/api/admin/base-cities/promote') {
       if (url.search) fail(422, 'BASE_MAP_QUERY');
       fields(value, ['gameId']);
-      const cities = this.adminCopies.readGameCities(tokenHash, value.gameId);
+      this.copyAccess(tokenHash);
+      const cities = this.authorCopies.readGameCities(tokenHash, value.gameId);
       const promoted = this.systemBaseMap.replaceCities(tokenHash, cities);
       this.touch(tokenHash, policy);
-      return response({ snapshot: { version: promoted.version, digest: promoted.digest, updatedAt: promoted.updated_at, cities: promoted.template.content.cities }, blessed: this.adminCopies.blessed(tokenHash) });
+      return response({ snapshot: { version: promoted.version, digest: promoted.digest, updatedAt: promoted.updated_at, cities: promoted.template.content.cities }, blessed: this.authorCopies.blessed(tokenHash) });
     }
     if (path === '/api/admin/source/install') {
       this.copyAccess(tokenHash); fields(value, []); this.contentKey(user.id, request.headers.get('Idempotency-Key'), 'source');
@@ -1610,29 +1568,10 @@ return class EditorMetadata extends PlatformBase {
       return response(await this.installedSources.install(tokenHash, staged.registryId, staged.root, request.headers.get('Idempotency-Key')));
     }
     if (path === '/api/admin/library/install') { return this.#postLibraryInstall(rt); }
-    if (path === '/api/admin/copies') {
-      this.copyAccess(tokenHash); fields(value, ['registryId', 'name', 'introduction']); this.contentKey(user.id, request.headers.get('Idempotency-Key'), 'copy');
-      try {
-        return response(this.adminCopies.reserve(tokenHash, request.headers.get('Idempotency-Key'), value), 202);
-      } catch (error) {
-        // One-time production migration: the default source is the staged pinned
-        // builtin, converted to the new spec inside execute. Install it as part of
-        // the copy request instead of a separate step (Web product decision).
-        if (!(error instanceof HttpError) || error.code !== 'SOURCE_NOT_REGISTERED') throw error;
-        let staged; try { staged = JSON.parse(this.env.EDITOR_INSTALLED_SOURCE_ROOT); } catch { throw error; }
-        fields(staged, ['registryId', 'root']);
-        if (staged.registryId !== value.registryId) throw error;
-        const digest = typeof staged.root?.sha256 === 'string' ? staged.root.sha256 : '';
-        if (!/^[0-9a-f]{64}$/.test(digest)) throw error;
-        await this.installedSources.install(tokenHash, staged.registryId, staged.root, 'auto-' + digest.slice(0, 24));
-        return response(this.adminCopies.reserve(tokenHash, request.headers.get('Idempotency-Key'), value), 202);
-      }
-    }
     if (path === '/api/games') {
       this.authorCopyAccess(tokenHash); fields(value, ['name', 'introduction']); this.contentKey(user.id, request.headers.get('Idempotency-Key'), 'copy');
       return response(this.authorCopies.reserve(tokenHash, request.headers.get('Idempotency-Key'), { registryId: this.installedSources.definition().registryId, name: value.name, introduction: value.introduction }), 202);
     }
-    if (copyPath?.[2]) { return this.copyCommand(request, tokenHash, user, policy, value, copyPath[1], copyPath[2]); }
     if (authorCopyPath?.[2]) { return this.authorCopyCommand(request, tokenHash, user, policy, value, authorCopyPath[1], authorCopyPath[2]); }
     if (draftPath?.[2] === 'save') { return this.#postDraftSave(rt); }
     if (draftPath?.[2] === 'chapter-references') { return this.#postValidation(rt); }
@@ -1724,6 +1663,7 @@ return class EditorMetadata extends PlatformBase {
     const policy = config(this.env), url = requestURL(request), path = url.pathname, method = request.method;
     const gate = this.#gateEntry(request, policy, url, method, path);
     if (gate) { return gate; }
+    if (/^\/api\/admin\/copies(?:\/|$)|^\/api\/games\/[^/]+\/copy\/import-generals$/.test(path)) fail(410, 'BUILTIN_GAME_RETIRED');
     // Frozen publication is readable only through the R2 reader's admission and
     // current-root gates, never through live VPS pins or local announcements.
     if (frozenPublication && this.#isPlayRoute(method, path)) { fail(503, 'PLAY_READER_REQUIRED'); }
@@ -1762,7 +1702,6 @@ return class EditorMetadata extends PlatformBase {
     const purgePath = /^\/api\/admin\/games\/([a-f0-9-]{36}|wolong-builtin)\/purge$/.exec(path);
     const portraitPath = /^\/api\/games\/([a-f0-9-]{36})\/portraits(?:\/([A-Za-z0-9]{1,32})(?:\/(bytes))?)?$/.exec(path);
     const topologyPath = /^\/api\/games\/([a-f0-9-]{36})\/topology(?:\/(move|rebuild)(?:\/(clear))?)?$/.exec(path);
-    const copyPath = /^\/api\/admin\/copies\/([A-Za-z0-9_-]{16,128})(?:\/(run|cancel))?$/.exec(path);
     const authorCopyPath = /^\/api\/games\/create\/([A-Za-z0-9_-]{16,128})(?:\/(run|cancel))?$/.exec(path);
     const stageAssetsPath = /^\/api\/games\/([a-f0-9-]{36}|wolong-builtin)\/stage-assets$/.exec(path);
     const libraryPath = this.libraryAssets?.match(path);
@@ -1771,12 +1710,12 @@ return class EditorMetadata extends PlatformBase {
     const trialPath = /^\/api\/trials\/([a-f0-9-]{36})(?:\/(status|end|pack))?$/.exec(path);
     const trialAssetPath = /^\/api\/trials\/([a-f0-9-]{36})\/assets\/([A-Za-z0-9]{1,32})$/.exec(path);
     const draftPath = /^\/api\/games\/([a-f0-9-]{36}|wolong-builtin)\/draft(?:\/(save|minimap|map-window|map-layer-window|map-scene|map-atlas|decoration-selection|chapter-references|operations\/([A-Za-z0-9_-]{16,128})))?$/.exec(path);
-    const gameCopyPath = /^\/api\/games\/([a-f0-9-]{36})\/copy(?:\/(validate|submission|ensure|reject|approve|import-generals|map-atlas|chapter-world))?$/.exec(path);
+    const gameCopyPath = /^\/api\/games\/([a-f0-9-]{36})\/copy(?:\/(validate|submission|ensure|reject|approve|map-atlas|chapter-world))?$/.exec(path);
     const releasesPath = /^\/api\/games\/([a-f0-9-]{36}|wolong-builtin)\/releases$/.exec(path);
     // 發布歷史（game_releases 日誌）與上面 content_releases 的 /releases 是兩件事：
     // 前者是「上架歷史」（admin 唯讀、A 路線之後才有），後者是內容修訂清單。
     const releaseHistoryPath = /^\/api\/admin\/games\/([a-f0-9-]{36}|wolong-builtin)\/releases$/.exec(path);
-    const rt = { request, policy, url, path, method, tokenHash, user, csrf, managementQuery, managementPath, reviewPath, deletionPath, purgePath, portraitPath, copyPath, authorCopyPath, stageAssetsPath, libraryPath, stagePath, trialStartPath, trialPath, trialAssetPath, draftPath, gameCopyPath, releasesPath, releaseHistoryPath, topologyPath };
+    const rt = { request, policy, url, path, method, tokenHash, user, csrf, managementQuery, managementPath, reviewPath, deletionPath, purgePath, portraitPath, authorCopyPath, stageAssetsPath, libraryPath, stagePath, trialStartPath, trialPath, trialAssetPath, draftPath, gameCopyPath, releasesPath, releaseHistoryPath, topologyPath };
     if (method === 'GET') {
       const hit = (await this.#getTrialRoutes(rt)) ?? (await this.#getPrimaryRoutes(rt)) ?? (await this.#getDeletion(rt)) ?? (await this.#getPortraits(rt)) ?? (await this.#getTopology(rt)) ?? (await this.#getCollectionRoutes(rt)) ?? (await this.#getRecordRoutes(rt));
       if (hit) { return hit; }
@@ -1795,46 +1734,13 @@ return class EditorMetadata extends PlatformBase {
   contentKey(actor, key, namespace) {
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(key)) { fail(422, 'IDEMPOTENCY_KEY'); }
     if (namespace !== 'delete' && this.one('SELECT op_key FROM content_deletion_operations WHERE actor=? AND op_key=?', actor, key)) { fail(409, 'IDEMPOTENCY_CONFLICT'); }
-    if (!this.adminCopies) { return; }
+    if (!this.authorCopies) { return; }
     this.#checkContentKeyNamespaces(actor, key, namespace);
   }
-  copyAccess(tokenHash) { const actor = this.principal(tokenHash); if (actor.must_change) { fail(403, 'PASSWORD_CHANGE_REQUIRED');  }if (actor.role !== 'admin') { fail(403, 'FULL_COPY_ADMIN_REQUIRED');  }if (!this.installedSources || !this.adminCopies) { fail(503, 'COPY_NOT_CONFIGURED');  }return actor; }
+  copyAccess(tokenHash) { const actor = this.principal(tokenHash); if (actor.must_change) { fail(403, 'PASSWORD_CHANGE_REQUIRED');  }if (actor.role !== 'admin') { fail(403, 'FULL_COPY_ADMIN_REQUIRED');  }if (!this.installedSources || !this.authorCopies) { fail(503, 'COPY_NOT_CONFIGURED');  }return actor; }
   // Q26 author self-service creation: same fixed pipeline as admin copies,
   // pinned to the installed source server-side (no client registry choice).
   authorCopyAccess(tokenHash) { const actor = this.principal(tokenHash); if (actor.must_change) { fail(403, 'PASSWORD_CHANGE_REQUIRED');  }if (actor.role !== 'admin' && actor.role !== 'author') { fail(403, 'FULL_COPY_ADMIN_REQUIRED');  }if (!this.installedSources || !this.authorCopies) { fail(503, 'COPY_NOT_CONFIGURED');  }return actor; }
-  #recordCopyCommand(tokenHash, prior, op, target, action) {
-    const actor = this.copyAccess(tokenHash); if (actor.epoch !== prior.epoch) { fail(401, 'SESSION_INVALID'); }
-    this.contentKey(actor.id, op.key, 'command');
-    if (action === 'run') { this.adminCopies.query(tokenHash, target); } // Run requires the captured epoch.
-    else { // A newly authenticated owner may explicitly cancel stale pending work, not resume it.
-      const targetRow = this.one('SELECT game_id FROM copy_requests WHERE actor=? AND op_key=?', actor.id, target);
-      if (!targetRow) { fail(409, 'COPY_CHANGED'); }
-      this.games.assertNotDeleting(targetRow.game_id);
-    }
-    const old = this.one('SELECT * FROM copy_http_commands WHERE actor=? AND op_key=?', actor.id, op.key);
-    if (old && old.request_digest !== op.digest) { fail(409, 'IDEMPOTENCY_CONFLICT'); }
-    if (old && old.auth_epoch !== actor.epoch) { fail(409, 'OPERATION_REVOKED'); }
-    if (!old) { this.sql.exec('INSERT INTO copy_http_commands VALUES(?,?,?,?)', actor.id, op.key, op.digest, actor.epoch); }
-    this.commandTargets.record('copy', actor.id, op.key, target);
-  }
-  async #cancelCopy(tokenHash, target, expected) {
-    try { return response(this.adminCopies.cancel(tokenHash, target, expected[1])); } catch (error) { if (error instanceof HttpError && error.code === 'COPY_CHANGED') { fail(412, 'COPY_CHANGED'); } throw error; }
-  }
-  async copyCommand(request, tokenHash, prior, policy, value, target, action) {
-    fields(value, []); this.copyAccess(tokenHash); this.contentKey(prior.id, request.headers.get('Idempotency-Key'), 'command');
-    const expected = /^"([1-9][0-9]*)"$/.exec(request.headers.get('If-Match') ?? ''); if (!expected) { fail(428, 'IF_MATCH_REQUIRED'); }
-    const op = await this.operation(request, [value, expected[1]], prior.id, prior.epoch, policy);
-    this.ctx.storage.transactionSync(() => { this.#recordCopyCommand(tokenHash, prior, op, target, action); });
-    const row = this.one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', prior.id, target);
-    if (action === 'run' && row?.state === 'committed') { return response(this.adminCopies.query(tokenHash, target)); }
-    if (action === 'cancel' && row?.state === 'canceled') { return response({ gameId: row.game_id, state: row.state, rowRevision: row.row_revision, generation: row.generation, leaseUntil: row.lease_until, registryId: row.registry_id }); }
-    if (action === 'cancel') { return this.#cancelCopy(tokenHash, target, expected); }
-    let cap; try { cap = this.adminCopies.claim(tokenHash, target, expected[1]); } catch (error) { if (error instanceof HttpError && error.code === 'COPY_CHANGED') { fail(412, 'COPY_CHANGED');  }throw error; }
-    // The fixed full-source pipeline has synchronous sections: timers cannot be
-    // relied upon to renew a lease inside this request. A bounded5minute lease is
-    // the already-tested internal policy, not a Cloudflare execution/SLA promise.
-    return response(await this.adminCopies.execute(tokenHash, cap));
-  }
   async #cancelAuthorCopy(tokenHash, target, expected) {
     try { return response(this.authorCopies.cancel(tokenHash, target, expected[1])); } catch (error) { if (error instanceof HttpError && error.code === 'COPY_CHANGED') { fail(412, 'COPY_CHANGED'); } throw error; }
   }

@@ -1,6 +1,6 @@
 // Public software bytes only, registered by the trusted installation path.
 // No HTML entry, game selection, capability issuance, author upload or fallback.
-import { staticAssetPath } from './staticreleaseformat.js';
+import { staticAssetPath, retiredGameFile } from './staticreleaseformat.js';
 import { ProgramFileNotFound, readRegisteredProgramFile } from './programarchive.js';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin' };
 const types = Object.freeze({ js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8',
@@ -16,7 +16,7 @@ export default { async fetch(request, env) {
     if (!['GET', 'HEAD'].includes(request.method) || url.hash) return error(404, 'PROGRAM_ASSET_NOT_FOUND');
     match = /^\/program-assets\/([a-f0-9]{64})\/(.+)$/.exec(url.pathname);
     path = match?.[2];
-    if (!staticAssetPath(path)) return error(404, 'PROGRAM_ASSET_NOT_FOUND');
+    if (!staticAssetPath(path) || retiredGameFile(path)) return error(404, 'PROGRAM_ASSET_NOT_FOUND');
     // 快取破除參數：只接受單一 `v`（既有 core/assets.js 的 v=original-sprites-1 也在其中），
     // 其餘查詢一律 404。位元組仍由已註冊的檔案提供，參數不改變內容，只影響快取鍵。
     // 2026-11-07 實錘：開場音樂寫死 `?v=<hash>`（web/intro/intro.config.js），舊規則讓它

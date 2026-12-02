@@ -22,14 +22,13 @@ import BaseMapPanel from './BaseMapPanel.vue';
 import CatalogPanel from './CatalogPanel.vue';
 import GeneralsPanel from './GeneralsPanel.vue';
 import CopyPanel from './CopyPanel.vue';
-import CopyGamePanel from './CopyGamePanel.vue';
 import PublishPanel from './PublishPanel.vue';
 import ReviewPanel from './ReviewPanel.vue';
-const props = defineProps({ state: Object, baseMapModel: Object, baseMap: Object, baseStrongholdModel: Object, baseStronghold: Object, gameMapModel: Object, gameMap: Object, accountsModel: Object, accounts: Object, draftModel: Object, draft: Object, stageAssetsModel: Object, stageAssets: Object, stageJobsModel: Object, stageJobs: Object, libraryModel: Object, library: Object, strongholdModel: Object, stronghold: Object, catalogModel: Object, catalog: Object, generalsModel: Object, generals: Object, copyModel: Object, copy: Object, fullCopyModel: Object, fullCopy: Object, publicationModel: Object, publication: Object, managementModel: Object, management: Object, reviewModel: Object, review: Object, navigate: Function, logout: Function });
+const props = defineProps({ state: Object, baseMapModel: Object, baseMap: Object, baseStrongholdModel: Object, baseStronghold: Object, gameMapModel: Object, gameMap: Object, accountsModel: Object, accounts: Object, draftModel: Object, draft: Object, stageAssetsModel: Object, stageAssets: Object, stageJobsModel: Object, stageJobs: Object, libraryModel: Object, library: Object, strongholdModel: Object, stronghold: Object, catalogModel: Object, catalog: Object, generalsModel: Object, generals: Object, copyModel: Object, copy: Object, publicationModel: Object, publication: Object, managementModel: Object, management: Object, reviewModel: Object, review: Object, navigate: Function, logout: Function });
 import { loadingSvg } from './loading.js';
 // 阻塞彈窗自行展示 Loading，不在它背後再疊一個全局動畫；請求計數與 busy 不變。
 const publicationOverlay = ref(false);
-const globalLoading = computed(() => !(publicationOverlay.value || props.fullCopyModel.tracking || props.fullCopyModel.failed) && (props.state.loading || props.state.busy && props.state.feedback === 'global'));
+const globalLoading = computed(() => !publicationOverlay.value && (props.state.loading || props.state.busy && props.state.feedback === 'global'));
 const accountsPanel = ref(null);
 // New map sessions participate directly in the shared context's leave guard.
 defineExpose({ accountDirty: () => accountsPanel.value?.dirty() ?? false });
@@ -125,7 +124,6 @@ async function go(view) {
         <CopyPanel :model="copyModel" :actions="copy" :busy="state.busy" :hidden="!ready || state.view !== 'copy'" />
         <PublishPanel :model="publicationModel" :actions="publication" :busy="state.busy" :hidden="!ready || state.view !== 'publish-editor'" @overlay-change="publicationOverlay = $event" />
         <ReviewPanel :model="reviewModel" :actions="review" :busy="state.busy" :hidden="!ready || !state.admin || state.view !== 'management-editor'" />
-        <CopyGamePanel :model="fullCopyModel" :actions="fullCopy" :busy="state.busy" :hidden="!ready || !state.admin || state.view !== 'copy-game-editor'" />
       </section>
     </main>
   </div>

@@ -40,8 +40,6 @@ import {
   tickFactionStrategicState,
   tickStrategicWarEvents,
 } from "./game/ai.js";
-import { defaultWorldResources } from "./game/worldresources.js";
-import { loadBuiltinContent } from "./content/catalog.js";
 import * as cmd from "./game/commands.js";
 import { monthlyAppear } from "./game/recruits.js";
 import { hasNativeLegionSlots } from "./game/nativelegions.js";
@@ -68,7 +66,6 @@ import {
   canSnapshotState,
   snapshotState,
 } from "./game/savegame.js";
-import { localSaveRepository } from "./core/localstore.js";
 import { createSaveRepository } from "./core/saverepository.js";
 import { createIndexedDbSaveBackend } from "./core/indexeddbsavebackend.js";
 import { disableTrialPersistence, playSaveDatabaseName } from "./editor/trialpolicy.js";
@@ -82,8 +79,8 @@ import {
 const app = {
   data: null,
   content: null,
-  saveRepository: localSaveRepository,
-  world: defaultWorldResources,
+  saveRepository: null,
+  world: null,
   scenario: null,
   scenarioIdx: 0,
   loadedSaveSlot: null,
@@ -1267,22 +1264,19 @@ export async function startApp(opening, { trial = null, formal = null, formalBin
     app.content = trial.content;
     app.world = trial.world;
   } else {
-    [app.content, app.saves] = await Promise.all([
-      loadBuiltinContent(), app.saveRepository.load(),
-    ]);
+    if (typeof formalBinder !== 'function') throw new TypeError('正式遊戲目錄不可用');
+    app.saves = { slots: [] };
   }
-  app.data = app.content.data;
+  app.data = app.content?.data ?? null;
 
   app.speaker = speaker; // 0xCDE/0xCE7 PC喇叭音效复刻
   if (!trial && (!formalEntry || formalEntry.catalog !== null)) app.startMenu = new StartMenu(app);
-  // 內置遊戲啟動時也帶上「綁定一款已發佈遊戲」的能力：下拉框選到發佈遊戲後，
-  // 新遊戲／讀取存檔都在本頁完成，不再整頁導航回開場音樂。
+  // 標題本身沒有世界、章節或存檔庫；選擇上架遊戲後才裝配。
   if (typeof formalBinder === "function") {
-    const builtin = { content: app.content, data: app.data, world: app.world, saves: app.saves, saveRepository: app.saveRepository };
     app.resetTitleBinding = () => {
       if (!app._formalBound) return;
       app._formalBound.close();
-      Object.assign(app, builtin, { _formalBound: null, _formalEntry: null, _formalPrepareChapter: null, _installFormalChapter: null });
+      Object.assign(app, { content: null, data: null, world: null, saves: { slots: [] }, saveRepository: null, _formalBound: null, _formalEntry: null, _formalPrepareChapter: null, _installFormalChapter: null });
     };
     app.rebindFormalGame = async (gameId, mode = 'new') => {
       const bound = await formalBinder({ gameId, mode });

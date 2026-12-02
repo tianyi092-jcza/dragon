@@ -4,7 +4,6 @@
 import { loadCloudFrameImages, paintCloudWindow } from './cloudframe.js';
 // 標題頁字級規格與 canvas 彈窗一致（startmenu.js 的 FONT）：16px Noto Serif TC。
 const FONT = '16px "Noto Serif TC", "PMingLiU", serif';
-const BUILTIN = Object.freeze({ kind: 'builtin', gameId: 'wolong-builtin', name: '臥龍傳·三國制霸之計（內置）' });
 export function mountPlayerCatalog({ root, reader, selectionVisible = true, readLocalCatalogs }) {
   if (typeof selectionVisible !== 'boolean' || readLocalCatalogs !== undefined && typeof readLocalCatalogs !== 'function' || !root?.ownerDocument || typeof root.append !== 'function' || typeof reader?.registry !== 'function')
     throw new TypeError('catalog root and validated player reader required');
@@ -36,16 +35,20 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
   manage.addEventListener('focus', () => reveal(true));
   manage.addEventListener('blur', () => reveal(false));
   host.append(notice, select, manage); root.append(host);
-  let closed = false, epoch = 0, wanted = BUILTIN.gameId, entries = new Map(), announcements = [];
+  let closed = false, epoch = 0, wanted = '', entries = new Map(), announcements = [];
   let announcementError = true, directoryError = false, pending = false, modal = null;
   let nextCursor = null, catalogIdentity = null;
   function options() {
     select.replaceChildren();
-    for (const entry of [BUILTIN, ...entries.values()]) {
+    for (const entry of entries.values()) {
       const option = make('option', entry.name);
       option.value = entry.gameId; select.append(option);
     }
-    select.value = entries.has(wanted) ? wanted : BUILTIN.gameId;
+    if (!entries.size) {
+      const placeholder = make('option', pending ? '正在載入遊戲…' : directoryError ? '遊戲目錄暫不可用' : '暫無上架遊戲');
+      placeholder.value = ''; placeholder.disabled = true; select.append(placeholder);
+    }
+    select.value = entries.size ? wanted : '';
   }
   function paint() {
     let message = '暫無發布資訊';
@@ -101,7 +104,7 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
       entries = new Map(); announcements = []; nextCursor = null; catalogIdentity = null; announcementError = directoryError = true;
     }
     pending = false;
-    if (!entries.has(wanted)) wanted = BUILTIN.gameId;
+    if (!entries.has(wanted)) wanted = entries.keys().next().value ?? '';
     options(); paint();
     return !directoryError;
   }
@@ -199,11 +202,11 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
     node.focus(); void inspect();
   }
   manage.addEventListener('click', showLocalSaves);
-  select.addEventListener('change', () => { wanted = entries.has(select.value) ? select.value : BUILTIN.gameId; });
+  select.addEventListener('change', () => { wanted = select.value; });
   notice.addEventListener('click', showAnnouncements);
   options(); paint();
   return Object.freeze({ refresh, showAnnouncements,
-    selection() { return closed || modal || !selectionVisible ? null : entries.get(select.value) ?? BUILTIN; },
+    selection() { return closed || modal || !selectionVisible ? null : entries.get(select.value) ?? null; },
     close() { if (closed) return; closed = true; epoch++; modal = null; host.remove(); entries.clear(); announcements = []; },
   });
 }

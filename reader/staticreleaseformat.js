@@ -35,6 +35,12 @@ export function staticReleaseFiles(entries) {
 export function staticSourceBytes(files) {
   return new TextEncoder().encode(JSON.stringify(files.filter(file => file.path.startsWith('src/') && file.path.endsWith('.js'))));
 }
+// Published manifests can still refer to immutable shared seasonal graphics in
+// this namespace. Never expose the old game payload (including via old archives).
+export function retiredGameFile(path) {
+  return path === 'data.json' || /^editor(?:-games|-studio|-entities)?\.html$/.test(path) ||
+    (path.startsWith('content/builtin/') && !/^content\/builtin\/compiled\/map-2-[a-f0-9]{64}\/(?:map_atlas|map_tiles)_(?:spring|summer|autumn|winter)\.png$/.test(path));
+}
 export function staticManifest(files, sourceTreeDigest) {
   if (!digest(sourceTreeDigest)) fail();
   return Object.freeze({ version: 1, sourceTreeDigest, files });

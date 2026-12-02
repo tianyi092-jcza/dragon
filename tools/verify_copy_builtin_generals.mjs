@@ -84,15 +84,8 @@ test('改名身份稳定、跨章投影，覆盖失败旧库不变；孤立引�
     const generalIdx = converted.chapters[chapterId].state.generals.find(g => g.generalId === id).idx;
     assert.throws(() => store.writeModule('author', gameId, 'chapters', { edits: [{ op: 'rename-general', chapterId, generalIdx, values: { name: '章級覆蓋' } }] }), { code: 'COPY_GENERAL_SHARED_FIELD' });
     assert.throws(() => store.writeModule('author', gameId, 'chapters', { edits: [{ op: 'portrait', chapterId, generalIdx, portraitKey: '2' }] }), { code: 'COPY_GENERAL_SHARED_FIELD' });
-    assert.throws(() => store.replaceGenerals('other', gameId, source));
-    assert.throws(() => store.replaceGenerals('author', gameId, { chapterOrder: [], chapters: {} }), { code: 'COPY_GENERAL_SOURCE_EMPTY' });
+    assert.equal(store.replaceGenerals, undefined);
     assert.deepEqual(store.read('author', gameId), changed);
-    storage.sql.exec("CREATE TRIGGER fail_replace BEFORE UPDATE ON game_copies BEGIN SELECT RAISE(ABORT, 'injected write failure'); END");
-    assert.throws(() => store.replaceGenerals('author', gameId, source), /injected write failure/);
-    assert.deepEqual(store.read('author', gameId), changed);
-    storage.sql.exec('DROP TRIGGER fail_replace');
-    store.replaceGenerals('author', gameId, source);
-    assert.deepEqual(store.read('author', gameId).data.generals, converted.generals);
     store.writeModule('author', gameId, 'generals', { remove: [id] });
     const deleted = store.read('author', gameId).data;
     assert.ok(Object.values(deleted.chapters).some(ch => ch.state.generals.some(g => g.generalId === id)));

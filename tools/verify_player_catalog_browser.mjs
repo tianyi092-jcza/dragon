@@ -3,14 +3,15 @@
 // claim. One explicit local-inspection click exercises the denied-IDB path.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {startBrowserTestServer} from './browser_test_server.mjs';
 import {assertCompletedStreamObservation} from './fixtures/player-client-browser.mjs';
 const {chromium}=createRequire(import.meta.url)('C:/Users/fczll/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright');
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const parent='.dragon-analysis/release-readiness';await mkdir(parent,{recursive:true});const artifact=await mkdtemp(join(parent,'player-catalog-browser-'));
+const artifact=await mkdtemp(join(tmpdir(),'player-catalog-browser-'));
 const server=await startBrowserTestServer(),origin=`http://127.0.0.1:${server.port}`,api='https://reader.owned.invalid';
 const game='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',release='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const row={gameId:game,releaseId:release,ordinal:'1.39',revision:'1',sourceDigest:'a'.repeat(64),name:'<img src=x>自建',publishedAt:'2037-01-01T00:00:00Z',chapters:[game+'#chapter']};
@@ -64,22 +65,21 @@ try{
   window.__catalog=mountPlayerCatalog({root:document.querySelector('#catalog'),reader:createPlayerReader({origin:api,fetch:transport})});
  },api);
  const selection=()=>page.evaluate(()=>window.__catalog.selection());
- assert.equal((await selection()).kind,'builtin');assert.equal(calls.length,0);checks++;
+ assert.equal(await selection(),null);assert.equal(calls.length,0);checks++;
  assert.equal(await page.evaluate(()=>window.__catalog.refresh()),true);
  const select=page.getByRole('combobox',{name:'選擇遊戲'}),notice=page.locator('.player-catalog-notice');
  assert.equal(await page.getByRole('combobox').count(),1);
- assert.equal(await select.locator('option').first().textContent(),'臥龍傳·三國制霸之計（內置）');
- assert.equal(await select.locator('option').nth(1).textContent(),row.name);
- assert.equal(await select.inputValue(),'wolong-builtin');
- assert.equal(await select.locator('option').count(),2);await select.selectOption(game);
+ assert.equal(await select.locator('option').first().textContent(),row.name);
+ assert.equal(await select.inputValue(),game);
+ assert.equal(await select.locator('option').count(),1);await select.selectOption(game);
  assert.equal((await selection()).releaseId,release);assert.equal((await selection()).ordinal,'1.39');checks++;
  const second={...row,gameId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',name:'第二個遊戲',chapters:['cccccccc-cccc-4ccc-8ccc-cccccccccccc#chapter']};
  response={...payload(),directory:[row,second]};await page.evaluate(()=>window.__catalog.refresh());
- assert.equal(await page.getByRole('combobox').count(),1);assert.equal(await select.locator('option').count(),3);
+ assert.equal(await page.getByRole('combobox').count(),1);assert.equal(await select.locator('option').count(),2);
  assert.equal((await selection()).gameId,game);await select.selectOption(second.gameId);
  assert.equal((await selection()).gameId,second.gameId);
  response=payload();await page.evaluate(()=>window.__catalog.refresh());
- assert.equal(await select.locator('option').count(),2);assert.equal((await selection()).kind,'builtin');
+ assert.equal(await select.locator('option').count(),1);assert.equal((await selection()).gameId,game);
  await select.selectOption(game);checks++;
  assert.match(await notice.textContent(),/<img src=x>自建 1.39/);assert.ok((await notice.textContent()).includes('上架時間：2037-03-12 00:00:00 UTC'));assert.equal(await page.locator('img,script').count(),0);checks++;
  const before=calls.length;await notice.click();await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] tr').length===31);
@@ -94,21 +94,21 @@ try{
  await dialog.locator('td').first().click();await page.waitForTimeout(3250);assert.equal(await dialog.count(),1);assert.equal(await selection(),null);assert.equal(calls.length,before+2);checks++;
  await dialog.click({button:'right'});assert.equal(await dialog.count(),0);assert.equal((await selection()).gameId,game);assert.equal(await select.isDisabled(),false);checks++;
  response={...payload(),announcementsError:'ANNOUNCEMENTS_UNAVAILABLE'};await page.evaluate(()=>window.__catalog.refresh());
- assert.equal(await select.locator('option').count(),2);assert.equal((await selection()).gameId,game);assert.equal(await notice.textContent(),'通知暫不可用');checks++;
+ assert.equal(await select.locator('option').count(),1);assert.equal((await selection()).gameId,game);assert.equal(await notice.textContent(),'通知暫不可用');checks++;
  response={...payload(),directory:[],announcements:history};await page.evaluate(()=>window.__catalog.refresh());
- assert.equal(await select.locator('option').count(),1);assert.equal((await selection()).kind,'builtin');assert.equal(await notice.textContent(),'暫無發布資訊');checks++;
+ assert.equal(await select.locator('option:enabled').count(),0);assert.equal(await selection(),null);assert.equal(await notice.textContent(),'暫無發布資訊');checks++;
  response={generation:'invalid'};assert.equal(await page.evaluate(()=>window.__catalog.refresh()),false);
- assert.equal(await page.getByRole('status').count(),0);assert.equal((await selection()).kind,'builtin');assert.equal(await notice.textContent(),'通知暫不可用');checks++;
+ assert.equal(await select.locator('option:enabled').count(),0);assert.equal(await selection(),null);assert.equal(await notice.textContent(),'通知暫不可用');checks++;
  await notice.click();await page.waitForFunction(()=>document.querySelector('[role=dialog] p').textContent==='通知暫不可用');
- response=payload();await dialog.getByRole('button',{name:'重試',exact:true}).click();await page.waitForFunction(()=>document.querySelector('select').options.length===2);
+ response=payload();await dialog.getByRole('button',{name:'重試',exact:true}).click();await page.waitForFunction(()=>document.querySelector('select').value!== '');
  await dialog.click({button:'right'});checks++;
  await select.selectOption(game);hold=true;await page.evaluate(()=>{window.__pending=window.__catalog.refresh();});await page.waitForFunction(()=>document.querySelector('select').options.length===1);
- assert.equal((await selection()).kind,'builtin');assert.equal(await select.isDisabled(),false);await held();checks++;
+ assert.equal(await selection(),null);assert.equal(await select.locator('option:enabled').count(),0);await held();checks++;
  // A later empty directory wins over the earlier held result.
  hold=false;response={...payload(),generation:2,directory:[],announcements:[]};await page.evaluate(()=>window.__catalog.refresh());releaseAll();await page.evaluate(()=>window.__pending);
- assert.equal(await select.locator('option').count(),1);assert.equal((await selection()).kind,'builtin');checks++;
+ assert.equal(await select.locator('option:enabled').count(),0);assert.equal(await selection(),null);checks++;
  response=payload();await page.evaluate(()=>window.__catalog.refresh());await select.selectOption(game);hold=true;await notice.click();await page.waitForFunction(()=>!!document.querySelector('[role=dialog]'));
- await held();await dialog.click({button:'right'});releaseAll();await page.waitForFunction(()=>document.querySelector('select').options.length===2);
+ await held();await dialog.click({button:'right'});releaseAll();await page.waitForFunction(()=>document.querySelector('select').value!== '');
  assert.equal(await dialog.count(),0);assert.equal((await selection()).gameId,game);checks++;
  await notice.click();await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] tr').length===31);
  // A directory generation change replaces the accumulated history, never mixes pages.
@@ -118,7 +118,7 @@ try{
  // A failed later page keeps the valid directory but clears stale announcements.
  response=payload();await dialog.getByRole('button',{name:'重試',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] tr').length===31);
  response={...payload(),announcementsError:'ANNOUNCEMENTS_UNAVAILABLE'};await more.click();await page.waitForFunction(()=>document.querySelector('[role=dialog] div').textContent==='通知暫不可用');
- assert.equal(await select.locator('option').count(),2);assert.equal(await more.isVisible(),false);checks++;
+ assert.equal(await select.locator('option').count(),1);assert.equal(await more.isVisible(),false);checks++;
  response=payload();await dialog.getByRole('button',{name:'重試',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[role=dialog] tr').length===31);
  await page.screenshot({path:join(artifact,'history.png')});
  hold=true;await page.evaluate(()=>{window.__last=window.__catalog.refresh();window.__catalog.close();});releaseAll();assert.equal(await page.evaluate(()=>window.__last),false);

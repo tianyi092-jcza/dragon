@@ -47,7 +47,7 @@ function fixture(t) {
   return { root, put, sized, run, has: path => existsSync(join(root, 'dist', path)) };
 }
 
-test('exclude only unified-map authoring source, preserve runtime bytes and shared engine', t => {
+test('ship shared formal graphics and engine, never bundled games, chapters or authoring pages', t => {
   const f = fixture(t);
   for (const rev of ['map-2-old', 'map-2-current']) {
     f.sized(`web/content/builtin/compiled/${rev}/game-source.json`, limit + 1);
@@ -55,9 +55,8 @@ test('exclude only unified-map authoring source, preserve runtime bytes and shar
   const runtime = ['index.html', '404.html', '_headers', 'src/main.js',
     'src/editor/trialpolicy.js', 'src/editor/trialruleboundaries.js',
     'src/content/builtinrelease.generated.js', 'kao/0.png', 'kao/150.png', 'kao/255.png', 'kao/620.png',
-    ...['catalog.json', 'data.json', 'terrain.bin', 'roads.json', 'road_cost.bin',
-      'road_offset.json', 'map_atlas_spring.png', 'map_tiles_winter.png',
-      'minimap_base.png', 'minimap_large.png'].map(p => `content/builtin/compiled/map-2-current/${p}`)];
+    ...['map_atlas_spring.png', 'map_tiles_winter.png'].map(p => `content/builtin/compiled/map-2-${'a'.repeat(64)}/${p}`)];
+  for (const path of ['editor.html','data.json','content/builtin/catalog.json','content/builtin/chapters/first.json',`content/builtin/compiled/map-2-${'a'.repeat(64)}/data.json`]) f.put(`web/${path}`);
   for (const path of runtime) f.put(`web/${path}`, `bytes:${path}`);
   f.put('server/worker.js', 'not a player worker');
   f.put('reader/worker.js', 'not production admitted');
@@ -85,7 +84,7 @@ test('exclude only unified-map authoring source, preserve runtime bytes and shar
 
 test('oversized runtime JSON remains a hard failure before replacing output', t => {
   const f = fixture(t);
-  f.sized('web/content/builtin/compiled/map-2-current/data.json', limit + 1);
+  f.sized('web/content/other/data.json', limit + 1);
   f.put('dist/keep.txt', 'previous package');
   const result = f.run();
   assert.notEqual(result.status, 0);

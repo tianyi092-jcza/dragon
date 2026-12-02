@@ -25,7 +25,7 @@ import { bindCityPictureStorage, hasCityPictureView } from './citypicturestore.j
 import { siegeMatchesType } from './siegeorigin.js';
 import { CITY_NUMBER_LIMITS, cityName, cityRegion } from '../web/src/content/authoring/cityrecords.js';
 import { KAO_MANIFEST } from '../web/kao/manifest.js';
-import { builtinGeneralLibrary, projectCopyGenerals, configureCopyGeneral } from './copygenerals.js';
+import { projectCopyGenerals, configureCopyGeneral } from './copygenerals.js';
 // 共用头像库 ID→SHA（武将库 portraitRef 校验用，与 generaldefinitions 同源）。
 const LIBRARY_PORTRAITS = new Map(KAO_MANIFEST.map(row => [row.id, row.sha256]));
 // 游戏级武将库能力范围（Web 产品决定 2026-11，非原版机制）：六项统一 0..15。
@@ -1002,13 +1002,6 @@ export class GameCopyStore {
       }
       return issued ? Object.freeze({ ...saved, issuedCityId: issued.slice('create:'.length) }) : saved;
     });
-  }
-  // 仅服务端已认证内置来源可调用；HTTP 不接受客户端传入整库。
-  replaceGenerals(tokenHash, gameId, source) {
-    const { actor } = this.#owned(tokenHash, gameId);
-    const data = this.read(tokenHash, gameId).data;
-    data.generals = builtinGeneralLibrary(source, gameId);
-    return this.#writeData(tokenHash, gameId, actor, projectCopyGenerals(data));
   }
   #writeData(tokenHash, gameId, actor, next) {
     const text = JSON.stringify(next);

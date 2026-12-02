@@ -26,8 +26,8 @@ function request(input) {
 }
 function key(value) { if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(value)) fail(422, 'COPY_OPERATION_KEY'); }
 export class AdminFullCopy {
-  #storage; #sql; #principal; #catalog; #games; #blobs; #verifier; #copies; #leaseMs; #roles; #profileRevision; #gameLimit; #captureBaseMap; #createCopyLoader; #chapterWorlds; #caps = new WeakMap(); #executing = new WeakSet();
-  constructor({ storage, principal, catalog, games, blobs, leaseMs = 60000, roles = ['admin'], chapterWorlds = false, profileRevision = FIXED_COPY_PROFILE, gameLimit = 0, captureBaseMap = () => fail(503, 'BASE_MAP_NOT_CONFIGURED'), createCopyLoader = createPinnedCopyLoader }) {
+  #storage; #sql; #principal; #catalog; #games; #blobs; #verifier; #copies; #leaseMs; #roles; #profileRevision; #gameLimit; #captureBaseMap; #loadBlankBaseline; #createCopyLoader; #chapterWorlds; #caps = new WeakMap(); #executing = new WeakSet();
+  constructor({ storage, principal, catalog, games, blobs, leaseMs = 60000, roles = ['admin'], chapterWorlds = false, profileRevision = FIXED_COPY_PROFILE, gameLimit = 0, captureBaseMap = () => fail(503, 'BASE_MAP_NOT_CONFIGURED'), loadBlankBaseline, createCopyLoader = createPinnedCopyLoader }) {
     if (!storage?.sql || typeof principal !== 'function' || typeof catalog?.loadFull !== 'function' || typeof games?.recoverGameId !== 'function' || typeof games?.assertNameAvailableInTxn !== 'function' || typeof blobs?.putImmutable !== 'function') throw new TypeError('actual same-domain stores and principal required');
     if (!Array.isArray(roles) || roles.length === 0 || !roles.every(role => role === 'admin' || role === 'author')) fail(503, 'COPY_ROLE_POLICY');
     if (![FIXED_COPY_PROFILE, FIXED_TEMPLATE_PROFILE].includes(profileRevision)) fail(503, 'COPY_PROFILE_POLICY');
@@ -35,6 +35,7 @@ export class AdminFullCopy {
     if (typeof createCopyLoader !== 'function') throw new TypeError('trusted copy loader factory required');
     this.#chapterWorlds=chapterWorlds;
     this.#createCopyLoader = createCopyLoader;
+    this.#loadBlankBaseline = loadBlankBaseline;
     this.#captureBaseMap = captureBaseMap;
     this.#profileRevision = profileRevision;
     if (!Number.isSafeInteger(gameLimit) || gameLimit < 0) fail(503, 'COPY_QUOTA_POLICY');
@@ -73,8 +74,18 @@ export class AdminFullCopy {
     if (this.#profileRevision !== FIXED_COPY_PROFILE) return;
     if (this.blessed(tokenHash) !== null) fail(409, 'COPY_SINGLETON_EXISTS');
   }
-  #row(actor, operationKey) { key(operationKey); const row = this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey); if (!row) fail(404, 'COPY_NOT_FOUND'); if (row.auth_epoch !== actor.epoch) fail(409, 'COPY_OPERATION_REVOKED'); return row; }
-  #source(tokenHash, row) { const source = this.#catalog.status(tokenHash, row.registry_id), definition = this.#catalog.definition(); if (source.definitionDigest !== row.definition_digest || source.rootDigest !== row.catalog_root || definition.profileRevision !== FIXED_COPY_PROFILE || ![FIXED_COPY_PROFILE, FIXED_TEMPLATE_PROFILE].includes(row.profile_revision)) fail(409, 'COPY_SOURCE_CHANGED'); }
+  #row(actor, operationKey) { key(operationKey); const row = this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey); if (!row || row.profile_revision !== this.#profileRevision) fail(404, 'COPY_NOT_FOUND'); if (row.auth_epoch !== actor.epoch) fail(409, 'COPY_OPERATION_REVOKED'); return row; }
+  #creationSource(tokenHash, registryId) {
+    // Registered origins retain the exact historical status (including retry digest).
+    // An empty database can still author games; the pinned visual registry is needed at publication.
+    try { return this.#catalog.status(tokenHash, registryId); }
+    catch (error) {
+      const definition = this.#catalog.definition();
+      if (error.code !== 'SOURCE_NOT_REGISTERED' || !this.#loadBlankBaseline || registryId !== this.#loadBlankBaseline.registryId || registryId !== definition.registryId) throw error;
+      return { registryId, definitionDigest: definition.definitionDigest, rootDigest: this.#loadBlankBaseline.registryRoot };
+    }
+  }
+  #source(tokenHash, row) { const source = this.#creationSource(tokenHash, row.registry_id), definition = this.#catalog.definition(); if (source.definitionDigest !== row.definition_digest || source.rootDigest !== row.catalog_root || definition.profileRevision !== FIXED_COPY_PROFILE || ![FIXED_COPY_PROFILE, FIXED_TEMPLATE_PROFILE].includes(row.profile_revision)) fail(409, 'COPY_SOURCE_CHANGED'); }
   // 進度只報客觀事實：copy_objects 裡這筆操作已暫存的物件數（去重後的實際檔案數）。
   // 不報百分比：總數要等兩份文件都編碼完才知道，臆造比例會誤導。
   #objects(gameId) { return Number(this.#one('SELECT COUNT(*) AS n FROM copy_objects WHERE game_id=?', gameId)?.n ?? 0); }
@@ -128,13 +139,14 @@ export class AdminFullCopy {
   }
   reserve(tokenHash, operationKey, input) {
     const actor = this.#actor(tokenHash), values = request(input); key(operationKey);
-    const source = this.#catalog.status(tokenHash, values.registryId), definition = this.#catalog.definition();
+    const source = this.#creationSource(tokenHash, values.registryId), definition = this.#catalog.definition();
     if (definition.profileRevision !== FIXED_COPY_PROFILE) fail(409, 'COPY_SOURCE_CHANGED');
     const requestDigest = profile => hash(Buffer.from(text({ values, source, profile })));
     const digest = requestDigest(this.#profileRevision);
     return this.#storage.transactionSync(() => {
       this.#actor(tokenHash, actor); const old = this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey);
-      if (old) { if (old.request_digest !== requestDigest(old.profile_revision)) fail(409, 'IDEMPOTENCY_CONFLICT'); this.#row(actor, operationKey); this.#source(tokenHash, old); return this.#summary(old); }
+      if (old) { const originOnly = {registryId: values.registryId, definitionDigest: old.definition_digest, rootDigest: old.catalog_root};
+        if (old.request_digest !== requestDigest(old.profile_revision) && old.request_digest !== hash(Buffer.from(text({ values, source: originOnly, profile: old.profile_revision })))) fail(409, 'IDEMPOTENCY_CONFLICT'); this.#row(actor, operationKey); this.#source(tokenHash, old); return this.#summary(old); }
       // 上一次沒跑完的複製不得佔住名稱：先收回已無執行中請求的舊操作，再檢查名稱。
       this.#abandonStaleInTxn(actor);
       // 單複製門（僅完整複製）：已有在世基準時拒絕新預留，重拷前須先刪除舊遊戲。
@@ -183,7 +195,7 @@ export class AdminFullCopy {
   #lease(tokenHash, cap) { const known = this.#caps.get(cap); if (!known) fail(403, 'COPY_LEASE_REQUIRED'); const actor = this.#actor(tokenHash, known.actor), row = this.#row(actor, known.operationKey); if (row.state !== 'running' || row.generation !== known.generation || row.lease_hash !== known.leaseHash || row.lease_until <= Date.now()) fail(409, 'COPY_LEASE_LOST'); this.#source(tokenHash, row); if (row.profile_revision !== this.#profileRevision) fail(409, 'COPY_PROFILE_CHANGED'); return { actor, row }; }
   resolveAllocation(tokenHash, cap) { const { actor, row } = this.#lease(tokenHash, cap); return Object.freeze({ gameId: row.game_id, ownerId: actor.id, epoch: actor.epoch }); }
   heartbeat(tokenHash, cap) { return this.#storage.transactionSync(() => { const { actor, row } = this.#lease(tokenHash, cap); this.#sql.exec('UPDATE copy_requests SET lease_until=?,row_revision=? WHERE actor=? AND op_key=?', Date.now() + this.#leaseMs, String(BigInt(row.row_revision) + 1n), actor.id, row.op_key); return this.#summary(this.#row(actor, row.op_key)); }); }
-  cancel(tokenHash, operationKey, expectedRevision) { const actor = this.#actor(tokenHash); return this.#storage.transactionSync(() => { key(operationKey); const row = this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey); if (!row || row.row_revision !== expectedRevision || !['pending', 'running'].includes(row.state)) fail(409, 'COPY_CHANGED'); this.#sql.exec("UPDATE copy_requests SET state='canceled',lease_hash=NULL,lease_until=0,row_revision=? WHERE actor=? AND op_key=?", String(BigInt(row.row_revision) + 1n), actor.id, operationKey); this.#sql.exec('DELETE FROM content_names WHERE game_id=?', row.game_id); this.#sql.exec("UPDATE copy_objects SET state='abandoned' WHERE game_id=?", row.game_id); return this.#summary(this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey)); }); }
+  cancel(tokenHash, operationKey, expectedRevision) { const actor = this.#actor(tokenHash); return this.#storage.transactionSync(() => { key(operationKey); const row = this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey); if (!row || row.profile_revision !== this.#profileRevision || row.row_revision !== expectedRevision || !['pending', 'running'].includes(row.state)) fail(409, 'COPY_CHANGED'); this.#sql.exec("UPDATE copy_requests SET state='canceled',lease_hash=NULL,lease_until=0,row_revision=? WHERE actor=? AND op_key=?", String(BigInt(row.row_revision) + 1n), actor.id, operationKey); this.#sql.exec('DELETE FROM content_names WHERE game_id=?', row.game_id); this.#sql.exec("UPDATE copy_objects SET state='abandoned' WHERE game_id=?", row.game_id); return this.#summary(this.#one('SELECT * FROM copy_requests WHERE actor=? AND op_key=?', actor.id, operationKey)); }); }
   async #put(tokenHash, cap, allocation, bytes) {
     const digest = hash(bytes); this.#storage.transactionSync(() => { const { row } = this.#lease(tokenHash, cap), old = this.#one('SELECT * FROM copy_objects WHERE game_id=? AND sha256=?', row.game_id, digest); if (old && old.byte_length !== bytes.length) fail(503, 'COPY_OBJECT_CONFLICT'); this.#sql.exec("INSERT OR IGNORE INTO copy_objects VALUES(?,?,?,'intent')", row.game_id, digest, bytes.length); });
     const stored = await this.#blobs.putImmutable(tokenHash, { gameId: allocation.gameId, allocation, bytes });
@@ -207,16 +219,19 @@ export class AdminFullCopy {
     // One detached snapshot per execution, before any await. A committed retry
     // returns its existing receipt; a failed execution never installs a copy.
     const mapSnapshot = this.#captureBaseMap();
-    const source = await this.#catalog.loadFull(tokenHash, row.registry_id); this.#lease(tokenHash, cap); this.#catalog.assertCapture(tokenHash, source);
-    let record = 0; const profile = new FixedCopyProfile({ profileRevision: row.profile_revision, loadCopy: this.#createCopyLoader({ kind: row.profile_revision === FIXED_TEMPLATE_PROFILE ? 'minimal' : 'full', readWeb: source.readWeb, allocateEntityId: () => row.game_id + ':source-record:' + ++record }) });
-    const captured = await profile.capture({ gameId: row.game_id, ownerId: actor.id }); this.#lease(tokenHash, cap); this.#catalog.assertCapture(tokenHash, source);
+    const blank = row.profile_revision === FIXED_TEMPLATE_PROFILE && this.#loadBlankBaseline?.load;
+    const source = blank ? null : await this.#catalog.loadFull(tokenHash, row.registry_id);
+    const checkSource = () => { if (source) this.#catalog.assertCapture(tokenHash, source); };
+    this.#lease(tokenHash, cap); checkSource();
+    let record = 0; const profile = new FixedCopyProfile({ profileRevision: row.profile_revision, loadCopy: blank || this.#createCopyLoader({ kind: row.profile_revision === FIXED_TEMPLATE_PROFILE ? 'minimal' : 'full', readWeb: source.readWeb, allocateEntityId: () => row.game_id + ':source-record:' + ++record }) });
+    const captured = await profile.capture({ gameId: row.game_id, ownerId: actor.id }); this.#lease(tokenHash, cap); checkSource();
     const candidate = { ...captured.game, metadata: parsed(row.metadata_json) }; profile.verify(captured.capability, candidate);
     const chapterData = initializeCopyChapters(initializeCopyGenerals(candidate));
     const baseline = await this.#write(tokenHash, cap, allocation, captured.game), saved = await this.#write(tokenHash, cap, allocation, candidate);
     const baselineProof = await this.#verifier.verify(tokenHash, { gameId: row.game_id, allocation, metadata: captured.game.metadata, source: baseline });
     if (profile.verify(captured.capability, baselineProof.game).sourceDigest !== captured.baselineDigest) fail(422, 'COPY_BASELINE_PROOF');
     const checked = await this.#verifier.verify(tokenHash, { gameId: row.game_id, allocation, metadata: candidate.metadata, source: saved }), proof = profile.verify(captured.capability, checked.game);
-    this.#lease(tokenHash, cap); this.#catalog.assertCapture(tokenHash, source);
+    this.#lease(tokenHash, cap); checkSource();
     // 冻结 baseline/profile 不变；当前工作台 copy 在同一创建事务中安装规范化主表。
     const copyData = instantiateSystemBaseMap(chapterData, mapSnapshot, hash);
     // 只在新遊戲副本補入來源身份；不反向刷新系統模板。
@@ -230,7 +245,7 @@ export class AdminFullCopy {
     }
     const prepared = await this.#games.prepareSnapshot(tokenHash, { gameId: row.game_id, draftRevision: '1', metadata: candidate.metadata, source: saved, allocation }); this.#lease(tokenHash, cap);
     this.#games.transaction(tokenHash, { key: row.op_key, method: 'create', target: 'new', digest: row.request_digest }, tx => {
-      const now = this.#lease(tokenHash, cap); this.#catalog.assertCapture(tokenHash, source);
+      const now = this.#lease(tokenHash, cap); checkSource();
       const pending = this.#one("SELECT sha256 FROM copy_objects WHERE game_id=? AND state<>'verified'", row.game_id); if (pending) fail(503, 'COPY_OBJECT_NOT_VERIFIED');
       const result = tx.create(allocation, prepared);
       const seed=this.#copies.seedFromGame(tokenHash, row.game_id, copyData);

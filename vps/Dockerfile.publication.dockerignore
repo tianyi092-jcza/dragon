@@ -8,6 +8,14 @@
 !reader/**
 !web/
 !web/**
+# Initialization reads independent private templates; formal releases still reference seasonal PNGs.
+web/data.json
+web/content/builtin/**
+!web/content/builtin/compiled/
+!web/content/builtin/compiled/map-2-28805fc52a1c79910a949fb32b242323777c1741245724b8c346fd8e7a567bfe/
+web/content/builtin/compiled/map-2-28805fc52a1c79910a949fb32b242323777c1741245724b8c346fd8e7a567bfe/**
+!web/content/builtin/compiled/map-2-28805fc52a1c79910a949fb32b242323777c1741245724b8c346fd8e7a567bfe/map_atlas_*.png
+!web/content/builtin/compiled/map-2-28805fc52a1c79910a949fb32b242323777c1741245724b8c346fd8e7a567bfe/map_tiles_*.png
 !tools/
 !tools/editor_trusted_copy.mjs
 !tools/editor_builtin_source.mjs

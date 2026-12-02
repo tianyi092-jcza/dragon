@@ -90,7 +90,7 @@ const workerSrc = readFileSync('server/editorapp.js', 'utf8');
 check('route-post-games', workerSrc.includes("if (path === '/api/games')"));
 check('route-author-create-path', workerSrc.includes('authorCopyPath'));
 check('route-pinned-registry', workerSrc.includes('installedSources.definition().registryId'));
-check('route-admin-copies-intact', workerSrc.includes("if (path === '/api/admin/copies')"));
+check('route-admin-copies-retired', !workerSrc.includes("if (path === '/api/admin/copies')"));
 // 9. Player directory entries carry creatorAccount (名+版本(作者)).
 const published = new PublishedGames({ storage, principal });
 storage.transactionSync(() => {

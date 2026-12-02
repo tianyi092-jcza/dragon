@@ -104,7 +104,7 @@ export class StartMenu {
               navigatePlayerGame(this.selectedGame.gameId, "new");
               return -1;
             }
-            return this._chooseChapter();
+            return -1;
           },
           chooseFaction: async (idx) => {
             // 到這一步才拉這一章的位元組（勢力／城市／武將）；章節窗只用目錄。
@@ -124,7 +124,7 @@ export class StartMenu {
               if (typeof this.app.rebindFormalGame === "function") return this.app.rebindFormalGame(this.selectedGame.gameId, 'load');
               else { navigatePlayerGame(this.selectedGame.gameId, "load"); return -1; }
             }
-            return this._chooseSave();
+            return -1;
           },
           beginNewGame: async (idx, f, adv) => {
             await this.withLoading('正在準備地圖與遊戲資源…', () => this.app.beginNewGame(idx, f, adv));

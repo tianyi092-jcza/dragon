@@ -102,14 +102,23 @@ try {
   await idle();
   await checkPanels('copy', 'initial empty state');
   const views = await page.locator('#menu [data-view]').evaluateAll(elements => elements.map(el => el.dataset.view));
-  assert.equal(views.length, 12, 'all author and administrator modules');
+  assert.equal(views.length, 11, 'all author and administrator modules');
+  assert.ok(!views.includes('copy-game-editor'));
+  assert.equal(await page.locator('#copy-game-editor,#full-copy-create,#generals-import').count(), 0);
+  assert.equal(await page.getByText('從內置遊戲導入', {exact:true}).count(), 0);
+  if (process.argv.includes('--retired')) {
+    await page.locator('#menu [data-view=generals-editor]').click(); await idle();
+    assert.equal(await page.locator('#generals-editor').isVisible(),true);
+    assert.deepEqual([...errors,...consoleErrors,...unexpected],[]);
+    console.log('PASS admin: 11 menu entries, no full copy panel or overwrite import action');
+  } else {
   for (const phase of ['empty', '192 cities loaded']) {
     for (const view of views) {
       await page.locator('#menu [data-view="' + view + '"]').click();
       await idle();
       await checkPanels(view, phase);
     }
-    process.stdout.write('PASS ' + phase + ': all 12 modules hide inactive panels without occupying space.\n');
+    process.stdout.write('PASS ' + phase + ': all 11 modules hide inactive panels without occupying space.\n');
     if (phase === 'empty') {
       await page.getByRole('button', { name: '重新整理', exact: true }).first().click();
       await idle();
@@ -268,43 +277,6 @@ try {
   assert.equal(await reviewRow(1).count(), 0);
   await page.locator('#review-overlay-close').click();
   process.stdout.write('PASS deletion: fence → file cleanup → queue refresh in one dialog, no global loading, four completed scopes and row removed.\n');
-  const copyId = '33333333-3333-4333-8333-333333333333', runReady = Promise.withResolvers();
-  await page.route('**/api/admin/source', route => route.fulfill({ json: { definition: { registryId: 'fixture-source' } } }));
-  await page.route('**/api/admin/copies**', route => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/run')) { runReady.resolve(route); return; }
-    return route.fulfill({ json: { gameId: copyId, state: path === '/api/admin/copies' ? 'pending' : 'running', rowRevision: '1', objects: 49, leaseUntil: Date.now() + 60000 } });
-  });
-  await page.locator('#menu [data-view="copy-game-editor"]').click(); await idle();
-  await page.locator('#full-copy-name').fill('複製測試');
-  await page.locator('#full-copy-create').click();
-  const runRoute = await runReady.promise;
-  await page.locator('#full-copy-loading .el-loading-mask').waitFor();
-  await page.waitForFunction(() => [...document.querySelectorAll('.workbench-loading')].every(el => el.getClientRects().length === 0));
-  assert.equal(await page.locator('#full-copy-overlay small').count(), 0);
-  assert.equal(await page.locator('#full-copy-overlay .el-dialog__headerbtn').count(), 0);
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 600 }, { width: 390, height: 844 }]) {
-    await page.setViewportSize(viewport);
-    const dialog = await page.locator('#full-copy-overlay').boundingBox();
-    const spinner = await page.locator('#full-copy-loading').boundingBox();
-    const text = await page.locator('#full-copy-overlay-text').boundingBox();
-    assert.ok(dialog.width <= 440 && dialog.width <= viewport.width - 32);
-    assert.ok(dialog.height >= 240 && dialog.y >= 0 && dialog.y + dialog.height <= viewport.height);
-    assert.ok(spinner.y >= dialog.y && spinner.y + spinner.height <= text.y, 'spinner is inside the dialog above progress text');
-    assert.equal(await page.locator('.workbench-loading').isVisible(), false);
-  }
-  await page.keyboard.press('Escape');
-  await page.mouse.click(4, 4);
-  assert.equal(await page.locator('#full-copy-overlay').isVisible(), true, 'Escape and backdrop cannot dismiss active copy');
-  assert.equal(await page.locator('#full-copy-create').isDisabled(), true);
-  await runRoute.fulfill({ json: { gameId: copyId, state: 'failed', rowRevision: '2', objects: 0, failedCode: 'COPY_FAILED' } });
-  await idle();
-  await page.locator('#full-copy-dismiss').waitFor();
-  assert.equal(await page.locator('#full-copy-loading').count(), 0);
-  assert.equal(await page.locator('#full-copy-overlay small').count(), 0);
-  await page.locator('#full-copy-dismiss').click();
-  await page.setViewportSize({ width: 1440, height: 900 });
-  process.stdout.write('PASS full-copy dialog: compact/taller, spinner above text, no background Loading or footer explanation, blocking Escape/backdrop, failure dismissal.\n');
   const validations = [], validationReady = [Promise.withResolvers(), Promise.withResolvers()];
   await page.route(`**/api/games/${gameId}/draft/chapter-references`, route => route.fulfill({ json: { gameId, chapters: [] } }));
   await page.route(`**/api/games/${gameId}/copy/validate`, route => { validations.push(route); validationReady[validations.length - 1].resolve(); });
@@ -356,6 +328,7 @@ try {
   assert.deepEqual(unexpected, []);
   assert.deepEqual(pending, []);
   process.stdout.write('PASS reopened table: fixed header/pagination, three viewport sizes, all 192 cities accessible by pagination; pageerror/console errors/unexpected requests = 0.\n');
+  }
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

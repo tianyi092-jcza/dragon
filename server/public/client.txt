@@ -63,16 +63,15 @@ const views = [
   ['chapters-editor', '遊戲章節', false, 'game'],
   ['publish-editor', '遊戲管理', false, 'game'],
   ['management-editor', '上架審核', true, 'admin'],
-  ['copy-game-editor', '複製遊戲', true, 'admin'],
   ['base-stronghold-editor', '基礎據點', true, 'admin'],
   ['base-map-editor', '基礎地圖', true, 'admin'],
   ['catalog-editor', '遊戲資源', true, 'admin'],
   ['admin', '用戶管理', true, 'admin'],
 ];
-let view = null, displayedOwner = null, draftRefreshPending = false;
+let view = null, displayedOwner = null;
 const accounts = createAccountController({ api, authority: () => current, work: run, publish: model => shell.accounts(model), confirm: text => confirm(text) });
-const gameMapActions = {}, baseMapActions = {}, baseStrongholdActions = {}, managementActions = {}, publicationActions = {}, reviewActions = {}, copyActions = {}, fullCopyActions = {}, draftActions = {}, stageAssetsActions = {}, stageJobsActions = {}, libraryActions = {}, strongholdActions = {}, generalsActions = {}, catalogActions = {};
-const shell = mountWorkbench({ root: q('editor-app'), views, navigate, accounts, baseMap: baseMapActions, baseStronghold: baseStrongholdActions, gameMap: gameMapActions, draft: draftActions, stageAssets: stageAssetsActions, stageJobs: stageJobsActions, library: libraryActions, stronghold: strongholdActions, catalog: catalogActions, generals: generalsActions, copy: copyActions, fullCopy: fullCopyActions, publication: publicationActions, management: managementActions, review: reviewActions, logout: () => q('logout').click() });
+const gameMapActions = {}, baseMapActions = {}, baseStrongholdActions = {}, managementActions = {}, publicationActions = {}, reviewActions = {}, copyActions = {}, draftActions = {}, stageAssetsActions = {}, stageJobsActions = {}, libraryActions = {}, strongholdActions = {}, generalsActions = {}, catalogActions = {};
+const shell = mountWorkbench({ root: q('editor-app'), views, navigate, accounts, baseMap: baseMapActions, baseStronghold: baseStrongholdActions, gameMap: gameMapActions, draft: draftActions, stageAssets: stageAssetsActions, stageJobs: stageJobsActions, library: libraryActions, stronghold: strongholdActions, catalog: catalogActions, generals: generalsActions, copy: copyActions, publication: publicationActions, management: managementActions, review: reviewActions, logout: () => q('logout').click() });
 function permittedView(next) {
   if (!current || current.user.mustChangePassword) return null;
   if (['profile', 'password'].includes(next)) return next;
@@ -117,7 +116,7 @@ function render() {
     q('profile-status').replaceChildren();
     q('profile').reset(); q('password').reset();
   }
-  accounts.setIdentity(current); copyUI.setIdentity(current); fullCopyUI.setIdentity(current); baseMapUI.setIdentity(current); baseStrongholdUI.setIdentity(current);
+  accounts.setIdentity(current); copyUI.setIdentity(current); baseMapUI.setIdentity(current); baseStrongholdUI.setIdentity(current);
   if (current) fillProfile();
   draftUI.setIdentity(current); gameMapUI.setIdentity(current); stageUI?.setIdentity(current); libraryUI?.setIdentity(current); catalogUI?.setIdentity(current); managementUI?.setIdentity(current); publishUI?.setIdentity(current); reviewUI?.setIdentity(current); stageAssetUI?.setIdentity(current); strongholdUI?.setIdentity(current); generalsUI?.setIdentity(current);
   show(view ?? location.hash.slice(1));
@@ -126,7 +125,7 @@ async function run(action, options = {}) {
   if (busy) return; busy = true; feedback = options.feedback ?? 'global'; shell.sync({ current, view, busy, feedback }); const controls = [...document.querySelectorAll('#login input,#profile input,#password input')]; controls.forEach(node => { node.disabled = true; });
   // 立刻把「現在有一個動作在跑」畫到每個面板上：否則動作期間其它按鈕看起來可以點，
   // 實際被 run() 的 busy 守衛默默吞掉。
-  try { draftUI.render(); stageUI?.render(); libraryUI?.render(); catalogUI?.render(); managementUI?.render(); publishUI?.render(); reviewUI?.render(); stageAssetUI?.render(); strongholdUI?.render(); generalsUI?.render(); copyUI.render(); fullCopyUI.render(); baseStrongholdUI.render(); } catch { /* 畫不上不影響動作本身 */ }
+  try { draftUI.render(); stageUI?.render(); libraryUI?.render(); catalogUI?.render(); managementUI?.render(); publishUI?.render(); reviewUI?.render(); stageAssetUI?.render(); strongholdUI?.render(); generalsUI?.render(); copyUI.render(); baseStrongholdUI.render(); } catch { /* 畫不上不影響動作本身 */ }
   // 動作若能說清楚自己完成了什麼（例如「複製完成。」「檢驗完成。」），就在上方提示那句話；
   // 才退回仍有的中性提示，不再讓所有操作都顯示成「操作完成」。
   try { const result = await action(); if (!options.ownStatus && typeof result === 'string' && result) status(result); return result; }
@@ -137,9 +136,8 @@ async function run(action, options = {}) {
     shell.sync({ current, view, busy });
     controls.forEach(node => { node.disabled = false; });
     try {
-      draftUI.render(); stageUI?.render(); libraryUI?.render(); catalogUI?.render(); managementUI?.render(); publishUI?.render(); reviewUI?.render(); stageAssetUI?.render(); strongholdUI?.render(); generalsUI?.render(); copyUI.render(); fullCopyUI.render(); baseStrongholdUI.render();
+      draftUI.render(); stageUI?.render(); libraryUI?.render(); catalogUI?.render(); managementUI?.render(); publishUI?.render(); reviewUI?.render(); stageAssetUI?.render(); strongholdUI?.render(); generalsUI?.render(); copyUI.render(); baseStrongholdUI.render();
       // 複製完成後要刷新頂部「當前遊戲」下拉框；不能直接調用，因為此刻 busy 還是 true。
-      if (draftRefreshPending) { draftRefreshPending = false; void draftUI.actions.refresh(); }
       show(view);
     } catch (error) { console.error('工作台渲染失敗（不影響已完成的請求）', error); }
   }
@@ -166,9 +164,6 @@ Object.assign(draftActions, draftUI.actions,{openChapterMap(gameId,chapterId,pub
 }});
 const copyUI = createCopyController({api, authority: () => current, work: run, isBusy: () => busy, publish: model => shell.copy(model), gotoGame: id => openGameView(id, 'publish-editor')});
 Object.assign(copyActions, copyUI.actions);
-// B6 管理員「複製遊戲」：地圖＋章節＋武將全套複製，入口在「複製遊戲」。
-const fullCopyUI = createCopyController({api, authority: () => current, work: run, isBusy: () => busy, mode: 'full', publish: model => shell.fullCopy(model), gotoGame: id => openGameView(id, 'publish-editor'), onCreated: () => { draftRefreshPending = true; }});
-Object.assign(fullCopyActions, fullCopyUI.actions);
 const baseMapUI = createBaseMapWorkbench({ api, work: run, publish: model => shell.baseMap(model), confirm: text => confirm(text) });
 Object.assign(baseMapActions, baseMapUI.actions);
 const baseStrongholdUI = createBaseStrongholdWorkbench({ api, work: run, publish: model => shell.baseStronghold(model), confirm: text => confirm(text), isBusy: () => busy });
@@ -193,12 +188,12 @@ generalsUI = installGenerals({ api, authority: () => current, work: run, isBusy:
 Object.assign(generalsActions, generalsUI.actions);
 stageAssetUI = installStageAssetBrowser({ api, authority: () => current, work: run, isBusy: () => busy, requestContext: () => stageUI.assetContext(), publish: model => shell.stageAssets(model) });
 Object.assign(stageAssetsActions, stageAssetUI.actions);
-window.addEventListener('pagehide', () => { stageAssetUI.pagehide(); libraryUI.pagehide(); catalogUI.pagehide(); copyUI.pagehide(); fullCopyUI.pagehide(); });
+window.addEventListener('pagehide', () => { stageAssetUI.pagehide(); libraryUI.pagehide(); catalogUI.pagehide(); copyUI.pagehide(); });
 function accountDirty(includePassword = true) {
   if (!current) return false;
   return shell.accountDirty() || ['displayName', 'email', 'phone', 'note'].some(key => q('profile').elements.namedItem(key).value !== (current.user[key] ?? '')) || includePassword && [...q('password').querySelectorAll('input')].some(input => input.value);
 }
-const canLeave = (forUnload = false, includePassword = true) => (!accountDirty(includePassword) || !forUnload && confirm('帳戶建立、個人資料或密碼尚未提交；此操作不會自動保存這些輸入。確定繼續？')) && draftUI.canLeave(forUnload) && stageUI.canLeave(forUnload) && catalogUI.canLeave(forUnload) && managementUI.canLeave(forUnload) && publishUI.canLeave(forUnload) && strongholdUI.canLeave(forUnload) && copyUI.canLeave(forUnload) && fullCopyUI.canLeave(forUnload) && baseMapUI.canLeave(forUnload) && baseStrongholdUI.canLeave(forUnload) && gameMapUI.canLeave(forUnload);
+const canLeave = (forUnload = false, includePassword = true) => (!accountDirty(includePassword) || !forUnload && confirm('帳戶建立、個人資料或密碼尚未提交；此操作不會自動保存這些輸入。確定繼續？')) && draftUI.canLeave(forUnload) && stageUI.canLeave(forUnload) && catalogUI.canLeave(forUnload) && managementUI.canLeave(forUnload) && publishUI.canLeave(forUnload) && strongholdUI.canLeave(forUnload) && copyUI.canLeave(forUnload) && baseMapUI.canLeave(forUnload) && baseStrongholdUI.canLeave(forUnload) && gameMapUI.canLeave(forUnload);
 window.addEventListener('beforeunload', event => { stageUI.revokeURLs(); libraryUI.revokeURLs(); if (!canLeave(true)) { event.preventDefault(); event.returnValue = ''; } });
 q('login').onsubmit = event => { event.preventDefault(); const data = new FormData(event.currentTarget); run(async () => { if (!canLeave()) return; current = await api('/api/auth/login', { account: String(data.get('account')), password: String(data.get('password')) }); sessionEpoch++; q('login').reset(); render(); if (!current.user.mustChangePassword && current.user.role === 'admin') await list(); }); };
 q('password').onsubmit = event => { event.preventDefault(); const data = new FormData(event.currentTarget); run(async () => { if (!canLeave(false, false)) return; if (data.get('newPassword') !== data.get('confirmPassword')) throw new Error('兩次新密碼不相同。'); current = await api('/api/auth/password', { oldPassword: String(data.get('oldPassword')), newPassword: String(data.get('newPassword')) }); sessionEpoch++; draftUI.passwordChanged(current); stageUI.passwordChanged(current); q('password').reset(); render(); if (current.user.role === 'admin') await list(); }); };

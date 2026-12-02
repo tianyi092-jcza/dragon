@@ -40,7 +40,7 @@ export { createGameMapWorkbench } from './gamemapworkbench.js';
 // objects or live game state. Server permissions remain the authority.
 import { notify } from './notify.js';
 
-export function mountWorkbench({ root, views, navigate, logout, accounts, draft, stageAssets, stageJobs, library, stronghold, catalog, generals, copy, fullCopy, publication, management, review, baseMap, baseStronghold, gameMap }) {
+export function mountWorkbench({ root, views, navigate, logout, accounts, draft, stageAssets, stageJobs, library, stronghold, catalog, generals, copy, publication, management, review, baseMap, baseStronghold, gameMap }) {
   // The legacy page link belongs to the player. Detach it only in the editor;
   // do not override its theme variables or change the shared server asset.
   document.querySelector('link[rel="stylesheet"][href="/style.css"]')?.remove();
@@ -59,12 +59,10 @@ export function mountWorkbench({ root, views, navigate, logout, accounts, draft,
   const catalogModel = reactive({categories:[],category:'portrait',filter:'',rows:[],total:0,loaded:false,message:'',loading:false});
   const generalsModel = reactive({games:[],chapters:[],generals:[],factions:[],library:[],locked:true,saveDisabled:true});
   const copyModel = reactive({name:'',introduction:'',games:[],locked:true,createDisabled:true,tracking:false,message:''});
-  // B6 管理員「複製遊戲」：獨立控制器與模型，不與「新建遊戲」共用輸入或追蹤鍵。
-  const fullCopyModel = reactive({visible:false,name:'',introduction:'',message:'',locked:true,createDisabled:true,tracking:false});
   const publicationModel = reactive({rows:[],locked:true,refreshDisabled:true,queryDisabled:true,retryDisabled:true,forgetDisabled:true,operation:'',result:'',message:''});
   const managementModel = reactive({games:[],locked:true,queryDisabled:true,retryDisabled:true,forgetDisabled:true});
   const reviewModel = reactive({ rows: [], message: '', result: '', locked: true, refreshDisabled: true, history: { gameId: null, loading: false, message: '', rows: [] } });
-  const app = createApp(Workbench, { state, baseMapModel, baseMap, baseStrongholdModel, baseStronghold, gameMapModel, gameMap, accountsModel, accounts, draftModel, draft, stageAssetsModel, stageAssets, stageJobsModel, stageJobs, libraryModel, library, strongholdModel, stronghold, catalogModel, catalog, generalsModel, generals, copyModel, copy, fullCopyModel, fullCopy, publicationModel, publication, managementModel, management, reviewModel, review, navigate, logout });
+  const app = createApp(Workbench, { state, baseMapModel, baseMap, baseStrongholdModel, baseStronghold, gameMapModel, gameMap, accountsModel, accounts, draftModel, draft, stageAssetsModel, stageAssets, stageJobsModel, stageJobs, libraryModel, library, strongholdModel, stronghold, catalogModel, catalog, generalsModel, generals, copyModel, copy, publicationModel, publication, managementModel, management, reviewModel, review, navigate, logout });
   const instance = app.mount(root);
   return Object.freeze({
     baseMap: model => Object.assign(baseMapModel, model),
@@ -79,7 +77,6 @@ export function mountWorkbench({ root, views, navigate, logout, accounts, draft,
     catalog: model => Object.assign(catalogModel, model),
     generals: model => Object.assign(generalsModel, model),
     copy: model => Object.assign(copyModel, model),
-    fullCopy: model => Object.assign(fullCopyModel, model),
     publication: model => Object.assign(publicationModel, model),
     management: model => Object.assign(managementModel, model),
     review: model => Object.assign(reviewModel, model),
