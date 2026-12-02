@@ -2,7 +2,10 @@
 
 [專案記憶](../AGENTS.md)維護長期合同與可重用命令；本頁只交接本批改了什麼、如何驗證、哪裡失敗及下一步。以下生產狀態是上次切換時的收據，不是即時巡檢結果。
 
-## OPENING-TITLE-LOADING｜開場至標題的載入提示（本地，未部署）
+## OPENING-TITLE-LOADING｜開場至標題的載入提示（已部署 `57b84af`）
+
+- `sadcloud` editor／player 已切至 `intro-57b84af`。本地提交與 VPS 獨立打包清單 SHA-256 同為 `f37472d90ba72ac4c44982071eda605a4331fd7dc09ecc45c45c152f2c9e1080`，核對 1,506 項及桶內 asset；回復點 `/srv/dragon/rollback-program-57b84af/`。切換時新歸檔短暫 404、registry 短暫 502，重試成功。兩個內容控制檔與七張內容表未變，正式 1.3／19 章，未重發。
+- 全新隔離 Chromium 訪問正式 HTTPS，以已看過開場的狀態延遲主模組：中央提示可見，跳過仍可操作，選單綁定後提示消退，正式遊戲可選，再按跳過不重現；無 console/page error。editor initialized、player healthy。
 
 - 播放開場、跳過動畫或已看過而直接顯示背景時，沿用中央音樂載入區，改顯示「正在載入遊戲選單…」與無百分比進度條。標題是／否框繪妥且已綁定操作才隱藏，首頁目錄的待取／失敗狀態仍由目錄顯示。未延長開場或改音樂播放與快取規則。
 - `verify_opening_loading_browser.mjs` 以獨立 Chromium 實測首次下載／播放、跳過及再次進入；真實標題入口分段扣住 `main.js` 和窗框圖片，兩段皆有提示，選單可操作後提示消失，再按跳過不重現。
