@@ -1,6 +1,7 @@
 // Title-only restore chooser. Confirmed older releases are cleared automatically;
 // unknown/corrupt records are not treated as version updates. No migration.
 import { loadCloudFrameImages, paintCloudWindow } from './cloudframe.js';
+import { showLoading } from '../ui/loading.js';
 import { drawSaveRecordRow } from '../ui/saverecordrow.js';
 import { checkPlayerSelection, admitPlayerChapter } from './playerchapters.js';
 import { loadPlayerPack } from './playerpack.js';
@@ -10,7 +11,7 @@ import { isGameDeletedFailure, mountDeletedGameNotice } from './playerdeletedgam
 import { capturePlayerSaveRepository } from './playerrepository.js';
 import { saveJSON, saveReleaseOrdinal, saveReleaseOrdinalFromVersion } from '../core/gamesavecodec.js';
 
-export function mountPlayerRestore({ root, reader, selection, store, compilerRevision, maxTotalBytes, readStatic }) {
+export function mountPlayerRestore({ root, reader, selection, store, compilerRevision, maxTotalBytes, readStatic, restoreFinished }) {
   if (!root?.ownerDocument || typeof root.append !== 'function' ||
       typeof reader?.admit !== 'function' || typeof reader?.status !== 'function' ||
       !selection || store?.gameId !== selection.gameId || ['list', 'get', 'put', 'compareDelete'].some(key => typeof store?.[key] !== 'function') ||
@@ -27,7 +28,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   void loadCloudFrameImages().then(images => {
     if (layer.isConnected) paintCloudWindow(frame.getContext('2d'), images, frame.width, frame.height);
   }, () => {}); // Keep the dialog usable on its dark background if art is unavailable.
-  let epoch = 0, closed = false, phase = 'loading', choices = [], resolve, cleared = 0;
+  let epoch = 0, closed = false, phase = 'loading', choices = [], resolve, cleared = 0, loadingMask;
   const verifiedAssets = new Map(); // One chapter of immutable bytes, only while the chooser is open.
   const owners = new Set(), result = new Promise(done => { resolve = done; });
   function current(ticket) { if (closed || epoch !== ticket) throw new DOMException('Restore choice superseded', 'AbortError'); }
@@ -63,6 +64,7 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   }
   function failed(ticket) {
     if (closed || epoch !== ticket) return;
+    loadingMask?.remove();
     phase = 'error'; heading.textContent = '讀檔暫不可用';
     message.textContent = `資料、版本或存檔檢查未完成，沒有載入存檔。${cleared ? `已清除${cleared}個確認過期的存檔。` : '沒有刪除存檔。'}可重試；版本已變更時請返回重新選擇遊戲。`;
     rows.replaceChildren(); actions.replaceChildren(); button('重試', () => { void refresh(); });
@@ -72,11 +74,13 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   let notice = null;
   function deleted(ticket) {
     if (closed || epoch !== ticket) return;
+    loadingMask?.remove();
     phase = 'deleted'; layer.hidden = true; rows.replaceChildren(); actions.replaceChildren();
     if (notice) return;
     notice = mountDeletedGameNotice({ root, store, onExit: () => { notice = null; close(); } });
   }
   function listing() {
+    loadingMask?.remove();
     phase = 'list'; heading.textContent = 'LOAD  DATA'; message.textContent = cleared ? `遊戲版本已更新，舊版存檔不能載入，已自動清除${cleared}個。` : '';
     rows.replaceChildren(); actions.replaceChildren();
     if (!choices.length) rows.append(make('p', '目前沒有本機存檔。'));
@@ -157,9 +161,10 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   }
   async function choose(choice) {
     if (closed || phase !== 'list' || !choice.token || !choices.includes(choice)) return;
-    const ticket = ++epoch; phase = 'restoring'; heading.textContent = '載入存檔'; message.textContent = '正在重新准入並捕獲所選存檔…'; rows.replaceChildren(); actions.replaceChildren();
+    const ticket = ++epoch; phase = 'restoring';
     let owner;
     try {
+      loadingMask = showLoading('正在讀取存檔…', host);
       owner = await resources(choice.chapterId, [choice.digest], ticket); current(ticket);
       const environment = createPlayerEnvironment(owner.pack, { mapExtent: true, playerFaction: choice.player });
       const saves = createPlayerSaveStore({ environment, store });
@@ -168,7 +173,10 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
       current(ticket); owner.pack.assertCurrent();
       // The captured repository outlives this UI. Its guard must not retain the
       // chooser epoch; bind only the pack after the transfer succeeds.
-      transferred = true; closed = true; epoch++; verifiedAssets.clear(); owners.delete(owner); layer.remove();
+      transferred = true; closed = true; epoch++; verifiedAssets.clear(); owners.delete(owner);
+      // Capture is not game entry: keep this same modal over the list during App installation.
+      if (restoreFinished) restoreFinished.then(() => layer.remove());
+      else layer.remove();
       resolve(Object.freeze({ session: owner.session, pack: owner.pack, environment, saveRepository: repository, savedSlot: choice.slot }));
     } catch (error) {
       if (owner) { try { release(owner); } catch { /* Retain for retry. */ } }
@@ -183,12 +191,13 @@ export function mountPlayerRestore({ root, reader, selection, store, compilerRev
   }
   layer.addEventListener('contextmenu', event => {
     event.preventDefault(); event.stopPropagation();
+    if (closed) return;
     if (phase === 'unavailable') listing();
     else if (phase === 'restoring') { const ticket = ++epoch; try { releaseAll(); listing(); } catch { failed(ticket); } }
     else close();
   });
   host.addEventListener('keydown', event => {
-    event.stopPropagation(); if (event.key !== 'Tab') return; event.preventDefault();
+    event.stopPropagation(); if (event.key !== 'Tab' || loadingMask?.isConnected) return; event.preventDefault();
     const controls = [...host.querySelectorAll('button')], index = controls.indexOf(document.activeElement);
     if (!controls.length) { host.focus(); return; }
     let target;

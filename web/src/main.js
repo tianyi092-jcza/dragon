@@ -1278,8 +1278,8 @@ export async function startApp(opening, { trial = null, formal = null, formalBin
       app._formalBound.close();
       Object.assign(app, { content: null, data: null, world: null, saves: { slots: [] }, saveRepository: null, _formalBound: null, _formalEntry: null, _formalPrepareChapter: null, _installFormalChapter: null });
     };
-    app.rebindFormalGame = async (gameId, mode = 'new') => {
-      const bound = await formalBinder({ gameId, mode });
+    app.rebindFormalGame = async (gameId, mode = 'new', restoreFinished) => {
+      const bound = await formalBinder({ gameId, mode, restoreFinished });
       if (!bound) return -1;
       app._formalBound = bound;
       if (mode === 'load') {

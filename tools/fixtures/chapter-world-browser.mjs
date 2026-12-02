@@ -49,6 +49,17 @@ export async function verifyChapterWorldBrowser({origin,transport,gameId,ids,cit
           const dateColor = () => record.locator('canvas').evaluate(node => [...node.getContext('2d').getImageData(170,26,1,1).data].join(','));
           await page.mouse.move(1,1); assert.equal(await dateColor(), '80,144,64,255');
           await record.hover(); assert.equal(await dateColor(), '98,170,78,255');
+          // Observe the real handoff to App: the menu must not uncover its yes/no canvas
+          // between capture, repository.load(), and the awaited map installation.
+          await page.evaluate(()=>{
+            const app=window.__dragonApp, begin=app.beginSavedGame, list=document.querySelector('.player-restore');
+            app.beginSavedGame=async function(...args){
+              const mask=list.querySelector('dialog.start-loading:modal');
+              window.restoreHandoff=Boolean(list.isConnected && mask?.querySelector('progress:not([value])') && list.querySelector('[data-save-slot]'));
+              try {return await begin.apply(this,args);}
+              finally {window.restoreHandoff &&= list.isConnected && mask.matches(':modal');}
+            };
+          });
           chosenAt=Date.now();await record.click();
         }
         catch(e){console.error('title restore',slots,await page.locator('body').innerText(),errors);throw e;}
@@ -66,6 +77,8 @@ export async function verifyChapterWorldBrowser({origin,transport,gameId,ids,cit
       const live=await page.evaluate(()=>{const a=window.__dragonApp;return [a.content.chapter(0).reference.chapterId,a.scenario.cities[0].name,a.loadedSaveSlot];});
       assert.deepEqual(live.slice(0,2),[ids.at(i?-1:0),cityNames[i]]);
       if(mode==='new') slots.push(await appendMenuRecord(page)); else {
+        await page.waitForFunction(()=>!document.querySelector('.player-restore-layer'));
+        assert.equal(await page.evaluate(()=>window.restoreHandoff),true);
         assert.equal(live[2],slots[i]);
         assert.deepEqual(restoreRequests.filter(url=>url.pathname.endsWith('/admissions')).map(url=>url.searchParams.get('chapter')),[live[0]]);
         console.log('restore choice:',Date.now()-chosenAt,'ms,',restoreRequests.filter(url=>url.pathname.endsWith('/file')).length,'file reads');

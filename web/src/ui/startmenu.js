@@ -73,6 +73,8 @@ export class StartMenu {
   // ── 主流程: 對應 0x1AC3 迴圈 (YES/NO 無取消路徑, 右鍵僅在二級對話框回退) ──
   async show(initialAction) {
     this._banners = [];
+    let finishRestore;
+    const restoreFinished = new Promise(done => { finishRestore = done; });
     const hidden = [];
     for (const id of ["panel", "legend", "cmdpanel", "tip"]) {
       const el = document.querySelector(`#${id}`);
@@ -121,8 +123,10 @@ export class StartMenu {
           },
           chooseSave: async () => {
             if (this.selectedGame?.kind === "formal" && !this.app._formalEntry?.catalog) {
-              if (typeof this.app.rebindFormalGame === "function") return this.app.rebindFormalGame(this.selectedGame.gameId, 'load');
-              else { navigatePlayerGame(this.selectedGame.gameId, "load"); return -1; }
+              if (typeof this.app.rebindFormalGame === "function") {
+                return this.app.rebindFormalGame(this.selectedGame.gameId, 'load', restoreFinished);
+              }
+              navigatePlayerGame(this.selectedGame.gameId, "load"); return -1;
             }
             return -1;
           },
@@ -142,6 +146,7 @@ export class StartMenu {
       this.publicCatalog.node.hidden = true;
       this.cv.style.display = "none";
       for (const el of hidden) el.style.display = "";
+      finishRestore();
     }
   }
 

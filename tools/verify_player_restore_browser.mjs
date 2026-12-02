@@ -88,11 +88,13 @@ try{
  await page.waitForFunction(()=>window.__restore.settled&&window.__restore.sessions.every(s=>s.state()==='closed'));
  assert.equal(await page.evaluate(()=>window.__ownedDatabases.length),readsBeforeCancel);assert.equal(await root.count(),0);checks++;
  await reset();await mount();await page.evaluate(()=>{window.__restore.hold=true;});await row.click();await page.waitForFunction(()=>!!window.__restore.release);
- await root.click({button:'right'});await page.evaluate(()=>{window.__restore.hold=false;window.__restore.release();});
- await row.waitFor();await page.waitForFunction(()=>window.__restore.sessions.every(s=>s.state()==='closed'));assert.equal(await page.evaluate(()=>window.__restore.settled),false);checks++;
+ const progress=root.locator('dialog.start-loading:modal progress:not([value])');
+ assert.equal(await progress.count(),1);assert.equal(await row.count(),1);assert.equal(await row.evaluate(node=>node.matches(':modal *')),false);
+ await progress.click({button:'right'});await page.evaluate(()=>{window.__restore.hold=false;window.__restore.release();});
+ await row.waitFor();assert.equal(await progress.count(),0);checks++;await page.waitForFunction(()=>window.__restore.sessions.every(s=>s.state()==='closed'));assert.equal(await page.evaluate(()=>window.__restore.settled),false);checks++;
  await page.evaluate(()=>{window.__restore.changed=true;});await row.click();await root.getByRole('button',{name:'重試',exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.__restore.chosen),null);checks++;
  await reset();await mount();await page.evaluate(()=>{window.__restore.holdGet=true;});await row.click();await page.waitForFunction(()=>!!window.__restore.releaseGet);
- await root.click({button:'right'});await page.evaluate(()=>{window.__restore.holdGet=false;window.__restore.releaseGet();});await row.waitFor();
+ await progress.click({button:'right'});await page.evaluate(()=>{window.__restore.holdGet=false;window.__restore.releaseGet();});await row.waitFor();
  await page.waitForFunction(()=>window.__restore.sessions.every(s=>s.state()==='closed'));assert.equal(await page.evaluate(()=>window.__restore.settled),false);checks++;
  await reset();await mount();await root.focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'重新檢查');
  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.dataset.saveSlot),'0');checks++;

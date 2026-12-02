@@ -111,7 +111,7 @@ function gameRecordMenu(reader, selection, store, policy, root) {
 // 同頁綁定一款已發佈遊戲（2026-11-08 用戶決定）：內置遊戲在標題頁選到發佈遊戲後，
 // 新遊戲／讀取存檔都在本頁完成，不整頁導航、不重播開場音樂。回傳的 formal 物件
 // 與 launchPublicPlayer 的章節窗模式完全同形，由 main.js 的 applyFormalCatalog 安裝。
-export async function bindFormalGame({ gameId, mode = 'new' }) {
+export async function bindFormalGame({ gameId, mode = 'new', restoreFinished }) {
   if (!isGameId(gameId)) throw new TypeError('game id required');
   const reader = createPlayerReader({ origin: location.origin });
   const store = createGameSaveStore({ gameId, databaseName: 'wolong-web', getIndexedDB: () => indexedDB });
@@ -129,7 +129,7 @@ export async function bindFormalGame({ gameId, mode = 'new' }) {
   };
   if (mode === 'load') {
     const root = document.body;
-    const selected = await mountPlayerRestore({ root, reader, selection, store, ...policy }).result;
+    const selected = await mountPlayerRestore({ root, reader, selection, store, ...policy, restoreFinished }).result;
     if (!selected) return null;
     const host = createPlayerSessionHost({ session: selected.session, pack: selected.pack, root,
       discardSaves: () => discardLocalSaves({ store }), navigate });
@@ -170,7 +170,7 @@ export async function launchPublicPlayer({ opening, startApp, request, root = do
     throw new TypeError('explicit public entry and shared App required');
   const { gameId, mode } = request;
   const catalog = mountPublicCatalog(root, { selectionVisible: false });
-  let choice, host, selected;
+  let choice, host, selected, finishRestore;
   try {
     const reader = createPlayerReader({ origin: location.origin });
     // Same browser origin/store as the built-in player; disjoint game keys. No
@@ -235,7 +235,8 @@ export async function launchPublicPlayer({ opening, startApp, request, root = do
       } });
       return;
     }
-    choice = mountPlayerRestore({ root, reader, selection, store, ...policy });
+    const restoreFinished = new Promise(done => { finishRestore = done; });
+    choice = mountPlayerRestore({ root, reader, selection, store, ...policy, restoreFinished });
     selected = await choice.result;
     catalog.close();
     if (!selected) { initialPage(); return; }
@@ -265,5 +266,5 @@ export async function launchPublicPlayer({ opening, startApp, request, root = do
     try { selected?.session.close(); } catch { /* Do not turn cleanup into admission. */ }
     try { selected?.pack.close(); } catch { /* Document navigation releases owned URLs. */ }
     showFailure(root);
-  }
+  } finally { finishRestore?.(); }
 }
