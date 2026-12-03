@@ -70,6 +70,7 @@ import {
 import { formationByte } from "./navigation/originalformation.js";
 import { scenarioGridRoadContext, scenarioNativeRoadContext } from "./scenarioassembly.js";
 import { classifyGridFieldTerrain } from './navigation/originalfieldterrain.js';
+import { resolveGridFieldQuickBattle } from './navigation/originalfieldbattle.js';
 import { findStructuredRetreatCity } from './navigation/structuredroadretreat.js';
 import { advanceGridMarch } from './navigation/worldgridroads.js';
 import { performOriginalRoadAction } from "./navigation/originalroadmovement.js";
@@ -1538,7 +1539,7 @@ function advanceEngagement(app, A) {
   return resolveEngagementAction(app, A);
 }
 
-function resolveEngagementAction(app, A, firstFieldContact) {
+function resolveEngagementAction(app, A, firstFieldContact, waterBattle) {
   const engagement = A._engagement;
   const target = engagementTarget(app.scenario, engagement);
   if (!target || target.dead) {
@@ -1548,7 +1549,7 @@ function resolveEngagementAction(app, A, firstFieldContact) {
   if (legionSlotCounter(A) > 1) return "waiting";
   const resolve = () =>
     engagement.kind === ENGAGE_KIND_FIELD
-      ? resolveFieldBattle(app, A, target, firstFieldContact)
+      ? resolveFieldBattle(app, A, target, firstFieldContact, waterBattle)
       : resolveBattle(app, A, target);
   if (
     battleUsesDelegatedPlayer(app.scenario, A, target, engagement.kind) &&
@@ -1713,7 +1714,7 @@ export function resolveBattle(app, A, city) {
   return isRoadSuspended(fate);
 }
 
-export function resolveFieldBattle(app, A, D, firstFieldContact) {
+export function resolveFieldBattle(app, A, D, firstFieldContact, waterBattle) {
   if (!D || D.dead) return false;
   const sc = app.scenario;
   // 4AA5..4AAF: clear the two actual combatants before 4E5C/TALK29.
@@ -1734,7 +1735,10 @@ export function resolveFieldBattle(app, A, D, firstFieldContact) {
     // Classify the first 2831 contact before TALK29, not the selected
     // primary a second time when the message closes (4C1F consumes RNG).
     const grid = scenarioGridRoadContext(sc);
-    const terrain = grid && classifyGridFieldTerrain(grid, A, firstFieldContact, sc.player_faction, app.originalRng);
+    const terrain = grid && {
+      ...classifyGridFieldTerrain(grid, A, firstFieldContact, sc.player_faction, app.originalRng),
+      waterBattle: waterBattle === true,
+    };
     // 0x4E5C→0x4EB9：玩家参与的非委任野战先显示TALK29，关闭后开战场。
     // 4E82攻方支只经4EB9内一次0CDE；4E9F守方支经4EA1+4EB9内两次0CDE。
     if (A.faction === pf.idx) clickSfx();
@@ -1755,7 +1759,9 @@ export function resolveFieldBattle(app, A, D, firstFieldContact) {
     return true;
   }
   const rng = strategicRngFor(app, null);
-  const result = resolveStrategicBattle(sc, A, D, { mode: 1, rng });
+  const result = scenarioGridRoadContext(sc)
+    ? resolveGridFieldQuickBattle(sc, A, D, waterBattle === true, rng)
+    : resolveStrategicBattle(sc, A, D, { mode: 1, rng });
   const fate = applyFieldBattleResult(
     app,
     A,
@@ -3043,6 +3049,7 @@ async function openNativeTacticalBattle(app, record) {
             directoryIndex: record.request.directory,
             mirror: Boolean((record.request.sideFlag ?? 0) & 0x40),
             terrainClass: record.request.terrainClass ?? 0,
+            waterBattle: record.request.waterBattle,
           },
           stream.snapshot(),
         );
@@ -5880,7 +5887,7 @@ export function resolveGridMarchContact(app, A, error) {
         y: error.point.y,
         faction: foe.faction,
       });
-      const outcome = resolveEngagementAction(app, A, foe);
+      const outcome = resolveEngagementAction(app, A, foe, error.waterBattle);
       if (resumed) soundResumedContact(outcome);
       return outcome;
     }

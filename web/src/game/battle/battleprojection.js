@@ -165,7 +165,7 @@ export function createFieldProjection(
     mirror: Boolean(fieldTerrain?.mirror),
   });
   view.fieldTerrain = fieldTerrain;
-  if (fieldTerrain?.terrainClass === 9)
+  if (fieldTerrain?.waterBattle ?? (fieldTerrain?.terrainClass === 9))
     view.terrain = { key: "water", label: "水戰" };
   view.title = `${attacker.leader}軍 ⚔ ${defender.leader}軍`;
   return view;

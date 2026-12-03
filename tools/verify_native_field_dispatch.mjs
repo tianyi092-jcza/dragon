@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   dispatchOriginalFieldBattle,
+  resolveGridFieldQuickBattle,
   resolveOriginalFieldQuickBattle,
 } from "../web/src/game/navigation/originalfieldbattle.js";
 import { performOriginalFieldEntry } from "../web/src/game/navigation/originalfieldterrain.js";
@@ -73,7 +74,7 @@ function fixture() {
     };
   return { io, records, abilities, frame, trace, bytes, calls: () => calls };
 }
-test("Web water quick battle uses naval for both commanders only from D1; weights and RNG stay unchanged", () => {
+test("legacy raw IO without a road classification keeps its prior directory-based specialty", () => {
   function fight(directory, naval, player) {
     const f = fixture();
     f.io.readPlayer = () => player;
@@ -94,6 +95,39 @@ test("Web water quick battle uses naval for both commanders only from D1; weight
     assert.notDeepEqual(fight(0xd1,15,player), fight(0xd1,0,player));
   }
 });
+test("land bridge and marked water use distinct weights; native/grid share six teams, morale and RNG", () => {
+  for (const waterBattle of [false, true]) {
+    for (const force of [8, 10]) {
+      const f = fixture();
+      f.frame.d34 = waterBattle ? 0xc0 : 0xd5;
+      f.io.waterBattle = waterBattle;
+      const gridArmies = Object.values(f.records).map(r => ({
+        generalIdx: r.leader, troops: r.troops, morale: r.morale,
+        units: r.types.map((type, i) => ({ type, troops: r.teams[i] * 10 })),
+      }));
+      for (const ability of Object.values(f.abilities)) Object.assign(ability, { force, field: 1, naval: 3 });
+      f.bytes.push(0, 0); // Equal tape for both engines, including optional commander draws.
+      f.bytes.fill(65);
+      const native = dispatchOriginalFieldBattle(f.io);
+      const expectedWinner = waterBattle ? 'def' : 'atk';
+      assert.equal(native.ax, waterBattle ? 1 : 0);
+      assert.equal(f.calls(), force < 9 ? 12 : 14);
+      assert.deepEqual(f.trace.filter(([m,,,at]) => m === 'readAbility' && at === '530D').map(([,id,key]) => [id,key]),
+        [4,9].map(id => [id, waterBattle ? 'naval' : 'field']));
+      const generals = Object.fromEntries(Object.entries(f.abilities).map(([id, ability]) => [id, { ability }]));
+      let calls = 0;
+      const grid = resolveGridFieldQuickBattle({ generals }, ...gridArmies, waterBattle, { nextByte: () => f.bytes[calls++] });
+      assert.equal(calls, f.calls());
+      assert.equal(grid.winner, expectedWinner);
+      for (const [result, raw] of [[grid.attack, f.records.attacker], [grid.defence, f.records.defender]]) {
+        assert.equal(result.troops, raw.troops);
+        assert.equal(result.morale, raw.morale);
+        assert.deepEqual(result.units, raw.types.map((type, i) => ({ type, troops: raw.teams[i] })));
+      }
+    }
+  }
+});
+
 function boundary(run, instruction) {
   let error;
   assert.throws(run, (e) => {

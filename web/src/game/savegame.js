@@ -430,6 +430,7 @@ export function snapshotState(app, slotIdx, label) {
       // consumed by 430B, not purely a disposable drawing cache. This does
       // not repair missing old values or certify the current direction writer.
       delete clean._renderMoveSerial;
+      delete clean._renderMovePeriod;
       delete clean._path;
       delete clean._ptx;
       delete clean._pty;

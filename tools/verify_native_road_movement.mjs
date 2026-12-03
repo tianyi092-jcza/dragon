@@ -436,6 +436,42 @@ test("real slot node departure first point does not OR bit0; multiple due action
   assert.throws(() => memory.readByte(0x9000), /Unprovided/);
 });
 
+test("native water road overrides reload, not the formation period, and retains its carry in JSON", async () => {
+  for (const [naval, type, travelKind, expected] of [
+    [0, 1, 'water', [3, 3, 3]],
+    [15, 1, 'water', [2, 2, 2]],
+    [15, 3, 'water', [2, 2, 2]],
+    [10, 3, 'water', [3, 2, 2]],
+    [15, 1, 'land', [2, 2, 2]],
+  ]) {
+    const period = type === 1 ? 2 : 3;
+    const f = await fixture({
+      legion: soldier({ x: 1, roadEdgeOrNode: 0, occupancyOffset: 1, status: 0xc3,
+        movePeriod: period, units: Array.from({ length: 6 }, () => ({ type, troops: 100 })) }),
+      change: (_raw, graph) => { graph.edges[0].travelKind = travelKind; },
+    });
+    f.sc.generals[0] = { ...f.sc.generals[0], ability: { naval } };
+    slot(f);
+    for (const [i, delay] of expected.entries()) {
+      assert.equal(f.A.x, i + 2);
+      assert.equal(f.A.moveDelay, delay);
+      assert.equal(f.A.movePeriod, period);
+      for (let visit = 1; visit <= delay; visit++) {
+        slot(f);
+        assert.equal(f.A.x, i + 2 + Number(visit === delay));
+      }
+    }
+    if (naval === 10) {
+      const saved = json(snapshotState(f.app, 0, 'water-march'));
+      const record = saved.state.nativeLegionSlots.records[0];
+      assert.equal(record.waterMarchRemainder, 0);
+      assert.equal(record._renderMovePeriod, undefined);
+      assert.equal(restoreSnapshotState(saved).nativeLegionSlots.records[0].waterMarchRemainder, 0);
+    }
+    assert.equal(f.app._strategicBattleFailure, undefined);
+  }
+});
+
 test("M257(g): v3 node departure rides the relocated edge base with the moved queue", async () => {
   const f = await fixture({
     version: 3,
@@ -1159,9 +1195,10 @@ test("read-only geometry and waiting projection do not change graph/plane or mar
   assert.deepEqual(state(f), before);
 });
 
-async function fieldDeadline() {
+async function fieldDeadline(travelKind) {
   const f = await fixture({
-    change(raw) {
+    change(raw, graph) {
+      if (travelKind !== undefined) graph.edges[0].travelKind = travelKind;
       raw.player_faction = 2; // neither combatant: AL must remain candidate Y=10.
       raw.legionSlotCounters[0] = 1;
       raw.legionSlotCounters[4] = 7;
@@ -1391,8 +1428,8 @@ test("real2873 class8 consumed RNG survives stop; early field/class9 failures ke
   }
 });
 
-async function quickField() {
-  const f = await fieldDeadline();
+async function quickField(travelKind) {
+  const f = await fieldDeadline(travelKind);
   const D = f.sc.nativeLegionSlots.records[8];
   for (const record of [f.A, D]) {
     record.troops = 600;
@@ -1482,6 +1519,19 @@ test("real2873 neither/delegated player A/D quick RET: same canonical RNG, no4EA
       saved.webMeta.originalRng,
     );
     assert.equal(restoredRng.nextByte(), control.nextByte());
+  }
+});
+
+test("real2873 uses the contact edge for quick combat even when it selects a land map", async () => {
+  for (const travelKind of ['land', 'water']) {
+    const f = await quickField(travelKind);
+    f.sc.generals[0].ability.naval = 0;
+    for (const unit of f.A.units) unit.type = 1;
+    slot(f, true);
+    assert.equal(f.app._strategicBattleFailure, undefined);
+    assert.equal(f.A.commandState, travelKind === 'water' ? 10 : 8);
+    assert.equal(f.D.commandState, travelKind === 'water' ? 8 : 10);
+    assert.equal(f.app.originalRng.snapshot().calls, 12);
   }
 });
 

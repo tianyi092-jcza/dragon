@@ -88,6 +88,28 @@ const legion = (leader, faction, troops) => ({
 }
 
 {
+  const scenario = structuredClone(sc);
+  scenario.generals[0].ability = { force: 12, lead: 12, field: 0, naval: 4 };
+  const A = legion("攻", 0, 250), D = legion("守", 1, 250);
+  A.units[1] = { type: 3, troops: 250 };
+  for (const [directoryIndex, waterBattle, mode, cav, infantry, leader] of [
+    [0xc0, true, 1, 15, 15, 56], // Water-tagged road even on a land map.
+    [0xd5, false, 2, 16, 12, 48], // A bridge map is not a water road.
+  ]) {
+    const handle = createFieldBattle(scenario, A, D, battleMaps, { directoryIndex, waterBattle });
+    const { pool, registers } = handle.session;
+    assert.equal(registers.mode, mode);
+    assert.equal(handle.battleScriptBlock, mode + 1);
+    assert.equal(handle.directoryIndex, directoryIndex);
+    assert.equal(handle.terrain.key, waterBattle ? 'water' : 'land');
+    assert.equal(pool.read8(originalObjectAddress(0, 0, 1), ORIGINAL_OBJECT.CLASS), 18);
+    assert.equal(pool.read8(originalObjectAddress(0, 0, 1), ORIGINAL_OBJECT.POWER), cav);
+    assert.equal(pool.read8(originalObjectAddress(0, 1, 0), ORIGINAL_OBJECT.POWER), infantry);
+    assert.equal(pool.read8(originalObjectAddress(0, 0, 0), ORIGINAL_OBJECT.POWER), leader);
+  }
+}
+
+{
   const cbe5Scenario = structuredClone(sc);
   cbe5Scenario.generals[1].battle_formation = 7;
   cbe5Scenario.generals.push({

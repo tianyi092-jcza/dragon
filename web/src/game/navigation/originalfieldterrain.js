@@ -244,6 +244,10 @@ export function createScenarioBattleIO(
   blocks,
 ) {
   const prefix = {};
+  const roads = context.roads;
+  const waterBattle = roads?.roadEdgeById
+    ? roads.roadEdgeById(roads.roadEdgeIdFromRaw(attacker.roadEdgeOrNode))?.travelKind === "water"
+    : undefined;
   // Retain the actual first-D reference without fetching fields for diagnostics.
   const call = { ax: y, dx: x, firstDefender: defender };
   const records = { attacker, defender };
@@ -291,6 +295,7 @@ export function createScenarioBattleIO(
     });
   }
   const io = {
+    waterBattle,
     writeGlobal: (name, value) => {
       prefix[name] = value;
     },
@@ -352,8 +357,8 @@ export function createScenarioBattleIO(
       call.terrainClass = value;
     },
     /** 战术入口挂起（4E82/4EA1/4F36/4F13）：dispatch描述符＋resumeTail＋
-     * 三方记录进blocks.onTacticalBattle；附d34目录/d35侧标志/terrainClass
-     * 水战类（表现标签用，地图权威仍是目录）。通道缺失则历史stop。 */
+     * 三方记录进blocks.onTacticalBattle；D34/D35决定地图与镜像，
+     * waterBattle只决定Web战斗数值。通道缺失则历史stop。 */
     suspendTacticalBattle: (descriptor, resumeTail, sides) =>
       access(descriptor?.at ?? "4E82", () => {
         if (
@@ -375,6 +380,7 @@ export function createScenarioBattleIO(
           directory: prefix.d34,
           sideFlag: prefix.d35,
           terrainClass: call.terrainClass,
+          ...(waterBattle === undefined ? {} : { waterBattle }),
         });
       }),
     readLegionByte: (role, offset, at) => readByte(records[role], offset, at),

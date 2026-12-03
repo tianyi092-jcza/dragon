@@ -41,7 +41,10 @@ export class FixedCopyDataCompiler {
     const output = [];
     const binary = (id, value) => { const captured = Uint8Array.from(value); if (!captured.length) fail(422, 'DATA_EMPTY_OUTPUT'); for (let at = 0, part = 0; at < captured.length; at += 4 * 1024 * 1024, part++) output.push({ assetId: id + '_' + part, bytes: captured.slice(at, at + 4 * 1024 * 1024) }); };
     const json = (id, value) => binary(id, bytes(value));
-    json('binding', binding); binary('terrain', compiled.terrainBytes); binary('geography', compiled.geography); binary('minimap_geography', compiled.minimapGeography); binary('road_mask', compiled.roadMask); binary('road_cost', compiled.roadCost); binary('road_offset', compiled.roadOffsetBytes); json('roads', compiled.roadGraph);
+    json('binding', binding); binary('terrain', compiled.terrainBytes); binary('geography', compiled.geography); binary('minimap_geography', compiled.minimapGeography); binary('road_mask', compiled.roadMask); binary('road_cost', compiled.roadCost); binary('road_offset', compiled.roadOffsetBytes);
+    // This data-only pipeline re-verifies old immutable checkpoints on resume;
+    // its geometry report is not the road graph published for runtime use.
+    json('roads', { ...compiled.roadGraph, edges: compiled.roadGraph.edges.map(({ travelKind, ...edge }) => edge) });
     snapshot.game.chapterOrder.forEach((id, index) => json('chapter_' + index, { chapterId: id, definition: snapshot.game.chapters[id] }));
     if (output.length > 127) fail(413, 'DATA_OUTPUT_BUDGET');
     const report = { assetId: 'source_report', bytes: bytes({ ...binding, gate: 'fixed-copy-source-structure', chapterCount: snapshot.game.chapterOrder.length, width: compiled.width, height: compiled.height, diagnostics: [] }) };

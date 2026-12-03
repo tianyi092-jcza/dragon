@@ -76,6 +76,7 @@ export function createRoadGraph(url, { fetcher, assertCurrent = () => {} } = {})
         source >= raw.nodes.length ||
         target < 0 ||
         target >= raw.nodes.length ||
+        (edge.travelKind !== undefined && edge.travelKind !== "land" && edge.travelKind !== "water") ||
         !Number.isFinite(weight) ||
         (raw.version === 1 && weight <= 0) ||
         ((raw.version === 2 || raw.version === 3) && weight < 0)

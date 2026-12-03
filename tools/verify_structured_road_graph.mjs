@@ -33,7 +33,7 @@ test('v2 normal-domain point/cost/bounds and ordered endpoint tags project exact
   }
   for (const [i, edge] of old.edges.entries()) {
     assert.deepEqual(graph.edges[i], { roadId: roads[i].id, fromCityIndex: edge.source,
-      toCityIndex: edge.target, cost: edge.weight, points: edge.points, bounds: edge.bounds });
+      toCityIndex: edge.target, cost: edge.weight, points: edge.points, bounds: edge.bounds, travelKind: edge.travelKind });
   }
   assert.deepEqual(JSON.parse(JSON.stringify(graph)), graph);
   assert.equal(graph.version, 3);
@@ -96,11 +96,15 @@ test('invalid references, widths, holes and nonreciprocal ports reject without i
   assert.throws(() => projectStructuredRoadGraph([road('r', 0, 1), road('s', 0, 2)], source(3)), /collision/);
 });
 
-test('visual travel kind does not synthesize cost; output is detached', () => {
+test('travel kind survives both encoders without synthesizing cost; output is detached', () => {
   const r = road('r', 0, 1), cities = source(2);
   const before = structuredClone(r), graph = projectStructuredRoadGraph([r], cities);
   r.travelKind = 'water';
-  assert.deepEqual(projectStructuredRoadGraph([r], cities), graph);
+  const wet = projectStructuredRoadGraph([r], cities);
+  assert.deepEqual(wet, { ...graph, edges: [{ ...graph.edges[0], travelKind: 'water' }] });
+  const native = encodeRoadGraphV2([r], new Map(cities.placements.map(p => [p.cityId, p])));
+  assert.equal(native.edges[0].travelKind, 'water');
+  assert.equal(native.edges[0].weight, graph.edges[0].cost);
   r.geometry[0].x = 12; r.nativeBinding.flags[0] = 0; cities.placements[0].x = 300;
   assert.equal(graph.edges[0].points[0].x, before.geometry[0].x);
   assert.equal(graph.edges[0].points[0].flags, 68);

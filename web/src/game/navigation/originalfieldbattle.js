@@ -1,6 +1,7 @@
 // KI 4E5C / 5130 modes0,1 / 5285 / 52D7 / 51B3. Source: fate §13.6/§15.
 // Synchronous native IO, immediate byte/word writes; never a legacy battle DTO.
-import { TYPE_WEIGHT } from "../autobattle.js";
+import { legionBattleUnits, TYPE_WEIGHT } from "../autobattle.js";
+import { generalForLegion } from "../legionunits.js";
 
 function stop(at, detail) {
   const error = new RangeError(
@@ -58,11 +59,13 @@ export function resolveOriginalSiegeQuickBattle(io) {
 }
 
 function resolveQuickBattle(io, mode) {
-  // Approved Web rule: reuse the already selected tactical directory (9A65..9A6F).
-  // Only the commander specialty changes; no second terrain roll or new weight row.
-  const specialtyKey = mode === 0 ? "siege" : io.readGlobal("d34", "Web water field") >= 0xd1 ? "naval" : "field";
-  const attack = battlePower(io, "attacker", mode, specialtyKey);
-  const defence = battlePower(io, "defender", mode, specialtyKey);
+  // Web road rules are independent of the selected tactical map and its RNG.
+  // The raw IO (no road classification) retains its prior diagnostic behavior.
+  const weightMode = mode === 1 && io.waterBattle === true ? 2 : mode;
+  const specialtyKey = mode === 0 ? "siege" :
+    (io.waterBattle ?? (io.readGlobal("d34", "Web water field") >= 0xd1)) ? "naval" : "field";
+  const attack = battlePower(io, "attacker", weightMode, specialtyKey);
+  const defence = battlePower(io, "defender", weightMode, specialtyKey);
   const a = u16(attack + 8),
     d = u16(defence + 8);
   const lost = a < d ? 1 : 0;
@@ -129,6 +132,33 @@ function resolveQuickBattle(io, mode) {
   if (!io.continueLegion("attacker", lost === 0, "5192")) failed |= 1;
   if (!io.continueLegion("defender", lost !== 0, "51A1")) failed |= 2;
   return { ax: (failed << 8) | lost };
+}
+
+/** The grid owns its postbattle route/occupancy writes, but shares 5130's
+ * numeric core. Stage the six teams and morale until that caller commits. */
+export function resolveGridFieldQuickBattle(sc, attacker, defender, waterBattle, rng) {
+  const sides = { attacker, defender };
+  const records = Object.fromEntries(Object.entries(sides).map(([role, legion]) => [role, {
+    units: legionBattleUnits(legion),
+    troops: legion.troops,
+    morale: legion.morale,
+  }]));
+  const abilities = new Map(Object.values(sides).map(legion => [legion.generalIdx, generalForLegion(sc, legion)?.ability]));
+  const { ax } = resolveOriginalFieldQuickBattle({
+    waterBattle,
+    readGlobal: () => 0xc0, // Field only: 51B9 must not apply siege damage.
+    readLegionByte: (role, offset) => offset === 2 ? sides[role].generalIdx : records[role].morale,
+    readLegionWord: role => records[role].troops,
+    writeLegionByte: (role, offset, value) => { records[role].morale = value; },
+    writeLegionWord: (role, offset, value) => { records[role].troops = value; },
+    readAbility: (leader, field) => abilities.get(leader)?.[field] ?? 0,
+    readTeamType: (role, index) => records[role].units[index].type,
+    readTeamTroops: (role, index) => records[role].units[index].troops,
+    writeTeamTroops: (role, index, value) => { records[role].units[index].troops = value; },
+    nextByte: () => rng.nextByte(),
+    continueLegion: () => true,
+  });
+  return { winner: ax & 1 ? "def" : "atk", attack: records.attacker, defence: records.defender };
 }
 
 /** 4E5C dispatch. Player branches suspend into the tactical engine when

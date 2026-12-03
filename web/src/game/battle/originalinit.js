@@ -189,12 +189,15 @@ function commanderFields(commander, mode) {
 }
 
 /** 0x9B6D/0x9C13 的u8公式；字段名保持机器层，避免扩大解释。 */
-export function originalGroupTemplateValues(type, commander, mode = 0) {
+export function originalGroupTemplateValues(type, commander, mode = 0, waterBattle) {
   const normalizedType = byte(type);
-  const { attribute12, modeNibble } = commanderFields(commander, mode);
+  const combatMode = waterBattle === undefined ? mode : waterBattle ? 2 : 1;
+  const { attribute12, modeNibble } = commanderFields(commander, combatMode);
+  // Web water combat removes cavalry's direct power premium, not its class.
+  const powerType = waterBattle === true && normalizedType === 1 ? 3 : normalizedType;
   const adjusted = byte(attribute12 + modeNibble);
   let power = byte(
-    byte(adjusted * 3) + (TYPE_POWER_BONUS[normalizedType - 1] ?? 0),
+    byte(adjusted * 3) + (TYPE_POWER_BONUS[powerType - 1] ?? 0),
   );
   power >>= 2;
   const classByte = byte(normalizedType * 0x12);
@@ -205,9 +208,9 @@ export function originalGroupTemplateValues(type, commander, mode = 0) {
   return { type: normalizedType, classByte, power };
 }
 
-function writeGroupTemplate(pool, temps, side, group, commander, mode) {
+function writeGroupTemplate(pool, temps, side, group, commander, mode, waterBattle) {
   const tempGroup = temps.group(side, group);
-  const values = originalGroupTemplateValues(tempGroup.type, commander, mode);
+  const values = originalGroupTemplateValues(tempGroup.type, commander, mode, waterBattle);
   const hp = temps.read8(side, 6);
   for (let slot = 0; slot < ORIGINAL_SLOTS_PER_GROUP; slot++) {
     const address = originalObjectAddress(side, group, slot);
@@ -272,6 +275,7 @@ export function initializeOriginalBattleObjects({
   temps,
   commanders = [],
   mode = 0,
+  waterBattle,
   rng,
 } = {}) {
   if (!(temps instanceof OriginalBattleTempRecords))
@@ -282,10 +286,11 @@ export function initializeOriginalBattleObjects({
   pool.clear();
   for (let side = 0; side < 2; side++) {
     for (let group = 0; group < ORIGINAL_GROUP_COUNT; group++)
-      writeGroupTemplate(pool, temps, side, group, commanders[side], mode);
+      writeGroupTemplate(pool, temps, side, group, commanders[side], mode, waterBattle);
   }
-  specializeLeaderSlot(pool, temps, 0, commanders[0], mode);
-  specializeLeaderSlot(pool, temps, 1, commanders[1], mode);
+  const combatMode = waterBattle === undefined ? mode : waterBattle ? 2 : 1;
+  specializeLeaderSlot(pool, temps, 0, commanders[0], combatMode);
+  specializeLeaderSlot(pool, temps, 1, commanders[1], combatMode);
 
   const slots = [];
   for (let side = 0; side < 2; side++) {

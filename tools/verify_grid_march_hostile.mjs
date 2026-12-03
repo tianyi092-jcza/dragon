@@ -56,6 +56,28 @@ test('途中停战：本动作折返旧端点，不攻城、不丢占格', () =>
   assert.deepEqual([movement.readTile(0,0),movement.readTile(1,0)], [1,0]);
 });
 
+test('水路接敌携带道路类别；通过港口仍用水路节拍并清除余量', () => {
+  for (const travelKind of ['land', 'water']) {
+    const { sc, graph, movement } = world();
+    sc.cities[1].faction = PF;
+    sc.generals = [{ ability: { naval: 10 } }];
+    Object.assign(graph.nodes[1], { x: 4, y: 0 });
+    Object.assign(graph.edges[0], { travelKind, points: [
+      { x: 1, y: 0, flags: 0x44 }, { x: 2, y: 0, flags: 0 }, { x: 3, y: 0, flags: 4 },
+    ] });
+    const A = Object.assign(army(1), { generalIdx: 0, movePeriod: 2, moveDelay: 2 });
+    movement.writeTile(1, 0, 1);
+    assert.throws(() => advanceGridMarch(sc, A, { graph, movement }), e => e.waterBattle === (travelKind === 'water'));
+    assert.deepEqual([A.x, A.moveDelay], [0, 2]);
+    movement.writeTile(1, 0, 0);
+    for (const [i, x] of [1, 2, 4].entries()) {
+      assert.equal(advanceGridMarch(sc, A, { graph, movement }), 'moved');
+      assert.deepEqual([A.x, A.moveDelay, A.movePeriod], [x, travelKind === 'water' && i === 0 ? 3 : 2, 2]);
+    }
+    assert.equal(A.waterMarchRemainder, undefined);
+  }
+});
+
 test('非法节点仍沿用旧拒收', () => {
   const { sc, graph, movement } = world();
   assert.throws(() => advanceGridMarch(sc, army(9), { graph, movement }), /target node outside graph/);

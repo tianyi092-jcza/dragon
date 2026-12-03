@@ -35,7 +35,12 @@ export function readInstalledEditorSource(resources = BUILTIN_RESOURCES,
   const compiled = compileGameSource(source, sha);
   assert.equal(compiled.compatibilityAssetMode, "source-explicit");
   assert.deepEqual(Buffer.from(compiled.terrainBytes), bytes.get("terrain.bin"));
-  assert.deepEqual(compiled.roadGraph, json(bytes.get("roads.json")));
+  // The frozen graph predates the optional Web road-kind field. Check its
+  // geometry verbatim and the new metadata against the verified source.
+  const frozenGraph = json(bytes.get("roads.json"));
+  assert.deepEqual(compiled.roadGraph, { ...frozenGraph, edges: frozenGraph.edges.map((edge, i) => ({
+    travelKind: source.map.roads[i].travelKind, ...edge,
+  })) });
   assert.deepEqual(Buffer.from(compiled.roadCost), bytes.get("road_cost.bin"));
   assert.deepEqual(Buffer.from(compiled.roadOffsetBytes), bytes.get("road_offset.json"));
   const chapters = catalog.chapters.map((entry, i) => {

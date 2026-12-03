@@ -423,12 +423,10 @@ export class MapView {
     if (isMoving) {
       if (Number.isInteger(moveSerial) && Number.isInteger(currentSerial)) {
         const elapsedTicks = Math.max(0, currentSerial - moveSerial);
+        const period = L._renderMovePeriod ?? L.movePeriod;
         curT =
           (elapsedTicks + Math.min(1, Math.max(0, t))) /
-          (LEGION_SLOT_CYCLE_TICKS *
-            (Number.isInteger(L.movePeriod) && L.movePeriod > 0
-              ? L.movePeriod
-              : 1));
+          (LEGION_SLOT_CYCLE_TICKS * (Number.isInteger(period) && period > 0 ? period : 1));
       } else {
         // 旧快照/独立预览没有战略序号时维持单步0..1兼容。
         curT = t;

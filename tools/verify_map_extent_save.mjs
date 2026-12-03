@@ -150,7 +150,7 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
       const dest = { ...p, id: 'placement-north', cityId: 'city-north-guan', x: dx, y: -5 };
       delete dest.importRef;
       const probe = tryLink(p, dest, cells);
-      if (probe) { anchorN = p; roadN = { ...probe, id: 'north-link' }; destN = dest; break; }
+      if (probe) { anchorN = p; roadN = { ...probe, id: 'north-link', travelKind: 'water' }; destN = dest; break; }
     }
     if (roadN) break;
   }
@@ -213,7 +213,10 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
   try {
     const env = createPlayerEnvironment(pack, { playerFaction, mapExtent: true });
     await env.world.terrain.loadTerrain();
-    assert.deepEqual(await env.world.roads.loadRoadGraph(), source.roadGraph);
+    const graph = await env.world.roads.loadRoadGraph();
+    assert.deepEqual(graph, source.roadGraph);
+    assert.equal(graph.edges.find(edge => edge.roadId === 'north-link').travelKind, 'water');
+    assert.equal(graph.edges.find(edge => edge.roadId === 'west-link').travelKind, 'land');
     const input = { raw: env.raw, idx: 0, mode: 'fresh', world: env.world, content: env.content };
     const anchorNRow = chapterState.cities[game.cities[anchorN.cityId].runtimeSlot];
     const anchorWRow = chapterState.cities[game.cities[anchorW.cityId].runtimeSlot];
@@ -243,6 +246,9 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
       return publishLegacyLegionRecord(sc, army, 'extent save formation');
     };
     const legionN = form(0, anchorN);
+    // Non-divisor speed gives a nonzero carry on this short synthetic route.
+    legionN.generalIdx = sc.generals.findIndex(g => [1, 7, 11, 13].includes(g?.ability?.naval));
+    assert.notEqual(legionN.generalIdx, -1);
     const northCity = sc.cities[ordered.length], westCity = sc.cities[ordered.length + 1];
     assert.equal(northCity.name, '北關');
     assert.equal(westCity.name, '西關');
@@ -303,7 +309,7 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
         return { cold, coldPack };
       } catch (cause) { await coldPack.close(); throw cause; }
     };
-    const legionKey = (army) => [army.x, army.y, army.roadPosition, army.targetNode, army.status, army.commandState, army.moveDelay];
+    const legionKey = (army) => [army.x, army.y, army.roadPosition, army.targetNode, army.status, army.commandState, army.moveDelay, army.waterMarchRemainder];
     // Tick-until-move arrival driver for cold scenarios: syncTicks runs
     // raw ticks, so the countdown may stop mid-period; each tile step
     // consumes ticks until the army leaves the tile (or arrives via a
@@ -351,6 +357,8 @@ test('E9 north-band and west-band mid-march save, title-load, step-sync to arriv
     assert.ok(legionN.roadPosition.direction === 1 || legionN.roadPosition.direction === -1);
     const rngAtSaveA = app.originalRng.snapshot().calls;
     const savedA = snapshotState(app, 0, '北關行軍中');
+    assert.ok(legionN.waterMarchRemainder > 0);
+    assert.equal(savedA.state.nativeLegionSlots.records[0].waterMarchRemainder, legionN.waterMarchRemainder);
     assert.equal(savedA.webMeta.scenarioAssembly.roadVersion, 'grid');
     assert.deepEqual(savedA.webMeta.scenarioAssembly.bounds, { minX: -4, minY: -5, width: 388, height: 261 });
     assert.deepEqual(savedA.webMeta.movementMemory.bounds, { minX: -4, minY: -5, width: 388, height: 261 });

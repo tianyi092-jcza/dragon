@@ -233,7 +233,9 @@ export function encodeRoadGraphV2(roads, citiesById) {
     if (!Number.isInteger(weight) || weight < 0 || weight > 255)
       fail("missing-cost", `edge lacks a derived byte cost`, { road: r.id });
     const bounds = nb.bounds ?? fail("missing-bounds", `edge lacks derived bounds`, { road: r.id });
-    return { id, source: src, target: tgt, weight, points, bounds, _slots: nb.slots ?? [], _road: r.id };
+    return { id, source: src, target: tgt, weight, points, bounds,
+      ...(r.travelKind === undefined ? {} : { travelKind: r.travelKind }),
+      _slots: nb.slots ?? [], _road: r.id };
   });
   for (const e of edges) {
     for (const s of e._slots) {

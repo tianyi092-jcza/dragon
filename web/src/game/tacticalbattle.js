@@ -145,6 +145,7 @@ function createHandle(
   session.initializeObjects({
     commanders: originalCommanders,
     mode,
+    waterBattle: view.fieldTerrain?.waterBattle,
   });
   const navigationAssets = navigationAssetsForLayout(
     battleMaps?.navigation,

@@ -216,12 +216,13 @@ export class OriginalBattleSession {
 
   /** 0x9ACE初始化：临时记录必须先由0x9E97等价裁剪填入。
    * D31C/D31D仍保留9A92写入的FFFF低字节，直到首个ADC8重建。 */
-  initializeObjects({ commanders = [], mode = this.registers.mode } = {}) {
+  initializeObjects({ commanders = [], mode = this.registers.mode, waterBattle } = {}) {
     const result = initializeOriginalBattleObjects({
       pool: this.pool,
       temps: this.temps,
       commanders,
       mode,
+      waterBattle,
       rng: this.rng,
     });
     this.objectsInitialized = true;

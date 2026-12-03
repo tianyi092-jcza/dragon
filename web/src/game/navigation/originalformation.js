@@ -122,6 +122,7 @@ export function refreshOriginalLegion(sc, record) {
   );
   record.markerBase = (style * 5) & 255;
   record.moveDelay = 1;
+  delete record.waterMarchRemainder;
 }
 const candidates = [
   [1, 3, 2],

@@ -19,6 +19,7 @@ import { searchRegionsFor } from "./originalroadmemory.js";
 import {
   bindLegionSlotCounter,
   projectEngagementCounter,
+  scheduleWaterMarch,
 } from "../legionphase.js";
 
 const u16 = (value) => value & 0xffff;
@@ -432,6 +433,8 @@ export function performOriginalRoadAction(sc, legion, context, rng = null, block
     }
     firstPoint = true;
   }
+  const roads = context.roads;
+  const travelKind = roads?.roadEdgeById?.(roads.roadEdgeIdFromRaw(legion.roadEdgeOrNode))?.travelKind;
   let outcome = "moved";
   if (firstPoint) outcome = candidate(rw(0x0c));
   else {
@@ -443,5 +446,7 @@ export function performOriginalRoadAction(sc, legion, context, rng = null, block
     } else nodeize();
   }
   occupancyDelta(1); // Normal RET only: never finally, never after Uncovered.
+  if (outcome === "moved")
+    legion._renderMovePeriod = scheduleWaterMarch(sc, legion, travelKind, legion.roadEdgeOrNode < edgeBase);
   return outcome;
 }

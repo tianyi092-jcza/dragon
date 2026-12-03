@@ -2,6 +2,7 @@
 // New-game source: SINARIO chapter +22C0h, 8192 zero bytes in all 20
 // shipped chapters; 6F26/6FD2 do NOT clear +03. See AI chain P24.
 import { factionLegionCount } from "./legioncounts.js";
+import { generalForLegion } from "./legionunits.js";
 
 export const LEGION_PHASE_VERSION = 1;
 
@@ -52,6 +53,9 @@ export function assertLegionPhaseState(sc) {
     if (byte(record.status, `slot ${slot} status`) >= 0x80) {
       byte(record.moveDelay, `slot ${slot} +0B`);
       byte(record.movePeriod, `slot ${slot} +1E`);
+      if (record.waterMarchRemainder !== undefined &&
+          byte(record.waterMarchRemainder, `slot ${slot} water march remainder`) >= 45)
+        throw new TypeError(`Invalid water march remainder for slot ${slot}`);
     }
   }
 }
@@ -114,6 +118,24 @@ export function resetLegionActionPhase(record) {
   const types = record.units.map((unit) => byte(unit.type, "team type"));
   record.movePeriod = types.every((type) => type === 1) ? 2 : 3;
   record.moveDelay = 1;
+  delete record.waterMarchRemainder;
+}
+
+// Web water roads: fixed-point progress, 90 per hop and 30+naval per slot.
+// Only a committed march hop changes the reload; +1E still owns land and
+// contact/command actions. Persist the small carry alongside the slot phase.
+export function scheduleWaterMarch(sc, record, travelKind, atPort) {
+  if (travelKind !== "water") {
+    delete record.waterMarchRemainder;
+    return;
+  }
+  const rate = 30 + (generalForLegion(sc, record)?.ability?.naval ?? 0);
+  const carry = record.waterMarchRemainder ?? 0;
+  const delay = Math.ceil((90 - carry) / rate);
+  record.moveDelay = delay;
+  if (atPort) delete record.waterMarchRemainder;
+  else record.waterMarchRemainder = carry + delay * rate - 90;
+  return delay;
 }
 
 // 264A is called after an entered active slot's action/daily, even if the

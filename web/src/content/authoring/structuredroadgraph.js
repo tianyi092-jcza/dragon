@@ -51,7 +51,8 @@ export function projectStructuredRoadGraph(roads, citySource, extent = ORIGINAL_
       node.ports[slot.slot] = { roadIndex, end: side === 'source' ? 'from' : 'to' };
     }
     return { roadId: road.id, fromCityIndex: indexByCityId[ends[0]],
-      toCityIndex: indexByCityId[ends[1]], cost: binding.weight, points, bounds };
+      toCityIndex: indexByCityId[ends[1]], cost: binding.weight, points, bounds,
+      ...(road.travelKind === undefined ? {} : { travelKind: road.travelKind }) };
   });
   if (extent !== ORIGINAL_EXTENT) return { version: 'world-grid-experiment', routing: 'city-dijkstra-1', bounds: { ...extent }, nodes, edges };
   return { version: 3, width: 384, height: 256, nodes, edges };

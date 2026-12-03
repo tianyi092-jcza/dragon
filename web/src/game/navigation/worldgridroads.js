@@ -1,6 +1,7 @@
 // Player-side structured graph loader. Experimental worlds never expose DOS
 // node/edge pointer APIs. Only install a fully checked, owned graph.
 import { selectStructuredRoad } from './structuredroadselection.js';
+import { scheduleWaterMarch } from '../legionphase.js';
 import { containsTile } from '../../content/authoring/mapextent.js';
 // Uncontested friendly march only. Read contact/ownership before committing
 // a point; no surrogate battle/arrival outcome for unsupported branches.
@@ -64,6 +65,7 @@ export function advanceGridMarch(sc, army, {graph,movement}) {
     // hostile occupant into a field engagement, otherwise the refusal stands.
     const contact = new RangeError('Grid field contact unresolved');
     contact.point = { x: point.x, y: point.y };
+    contact.waterBattle = edge.travelKind === 'water';
     throw contact;
   }
   // Equivalent to continues(flags) / nodeize in originalroadmovement.js:
@@ -99,6 +101,7 @@ export function advanceGridMarch(sc, army, {graph,movement}) {
   movement.writeTile(army.x,army.y,count-1);
   movement.writeTile(destination.x,destination.y,movement.readTile(destination.x,destination.y)+1);
   army.x=destination.x; army.y=destination.y; army.roadPosition=next; army.status &= ~2;
+  army._renderMovePeriod = scheduleWaterMarch(sc, army, edge.travelKind, atPort);
   return 'moved';
 }
 
@@ -125,6 +128,7 @@ export function createWorldGridRoads(definition,{fetcher = globalThis.fetch,asse
         }
         for(const [i,e] of data.edges.entries()) {
           check(typeof e.roadId==='string' && e.roadId && !roads.has(e.roadId) && e.fromCityIndex!==e.toCityIndex && Number.isInteger(e.cost) && e.cost>=0 && e.cost<=definition.width*definition.height && Array.isArray(e.points) && e.points.length>=2);
+          check(e.travelKind === undefined || e.travelKind === 'land' || e.travelKind === 'water');
           for(const [end,index] of [['from',e.fromCityIndex],['to',e.toCityIndex]]) check(Number.isInteger(index) && data.nodes[index]?.ports.filter(p=>p?.roadIndex===i && p.end===end).length===1);
           for(const [j,p] of e.points.entries()) check(containsTile(definition,p.x,p.y) && Number.isInteger(p.flags) && p.flags>=0 && p.flags<=255 && (!j || Math.max(Math.abs(p.x-e.points[j-1].x),Math.abs(p.y-e.points[j-1].y))===1));
           roads.add(e.roadId);
