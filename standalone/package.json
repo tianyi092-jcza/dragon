@@ -1,0 +1,17 @@
+{
+  "name": "wolong-standalone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "《臥龍傳》單機版（Electron 綠色解壓包）。僅桌面殼依賴，不進入網頁版或 Trial 引擎。",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "verify:sqlite": "electron tools/verify-sqlite.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "playwright": "^1.65.2",
+    "rcedit": "^5.0.2"
+  }
+}

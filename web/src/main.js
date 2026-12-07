@@ -703,10 +703,21 @@ const app = {
     // covers fresh assembly and snapshot restore alike. Absent = unselected.
     bindNativePlayerFactionPointer(this.scenario, "loadState/initPlayer");
     if (initializeDiplomacy) initializeStrategicDiplomacy(this);
+    // 單機版產品決定（非原版機制，僅桌面殼）：裝配完成後先套用玩家本地武將覆蓋層，再重算評價。
+    // generalId 本身含遊戲前綴（<gameId>#general-…），因此一份扁平表即可跨遊戲查表。
+    // 覆蓋只改「這局剛裝配出來的名將檔案」，既有存檔已自帶快照，不受影響。
+    const shellAssembly = globalThis.wolongShell?.assembly;
+    if (shellAssembly?.overrides) {
+      for (const record of this.scenario.generals ?? []) {
+        const value = record?.generalId ? shellAssembly.overrides[record.generalId] : undefined;
+        if (value && record.ability) Object.assign(record.ability, value);
+      }
+    }
     // 1B12 advisor removal / 1B29 diplomacy precede 1BE9→533D→55A6.
     // Web IndexedDB restores an exact mid-game snapshot, not the DOS entry;
     // preserve its stored G1F (including inactive/127), never refresh on restore.
-    if (mode === "fresh") performScenarioGeneralRatingRefresh(this.scenario);
+    // 單機版產品決定：殼內讀檔也重算（時機改變，55A6 葉的 slot 0..126 與 attr>=0x80 條件不變）。
+    if (mode === "fresh" || shellAssembly !== undefined) performScenarioGeneralRatingRefresh(this.scenario);
     this.gamebar?.setDefaultSelFaction(); // 小地图默认查看第一个非玩家势力
     buildArmies(this.scenario); // 新游戏保持空军团表；存档军团归一化坐标、槽位和主将名
     const loadedDate = this.scenario.save_date;

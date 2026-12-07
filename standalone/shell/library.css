@@ -1,0 +1,46 @@
+/* 我的遊戲庫：殼自己的頁面，不引入框架、不套用遊戲畫面樣式。 */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 20px 24px 56px; background: #16181c; color: #e8e4da;
+  font: 14px/1.6 "Microsoft YaHei", "PingFang TC", system-ui, sans-serif;
+}
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: 2px; }
+h2 { font-size: 15px; margin: 0 0 10px; color: #c9bfa6; font-weight: 600; }
+.versions { display: flex; gap: 14px; align-items: center; color: #a8a294; font-size: 13px; flex-wrap: wrap; }
+.versions strong { color: #e8e4da; font-weight: 600; }
+main { display: grid; gap: 16px; }
+.panel { background: #1d2026; border: 1px solid #2c313a; border-radius: 8px; padding: 14px 16px; }
+.server-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+input[type="url"], input[type="search"] {
+  flex: 1 1 340px; min-width: 220px; padding: 7px 10px; border-radius: 6px;
+  border: 1px solid #3a4049; background: #12141a; color: #e8e4da; font: inherit;
+}
+input[type="number"] {
+  width: 72px; padding: 5px 6px; border-radius: 5px; border: 1px solid #3a4049;
+  background: #12141a; color: #e8e4da; font: inherit; text-align: right;
+}
+input.invalid { border-color: #c0483c; background: #2a1614; }
+button {
+  padding: 7px 13px; border-radius: 6px; border: 1px solid #46505e;
+  background: #262b34; color: #e8e4da; font: inherit; cursor: pointer;
+}
+button:hover { background: #2f3540; }
+button:disabled { opacity: .45; cursor: default; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { text-align: left; color: #9a9486; font-weight: 500; border-bottom: 1px solid #2c313a; padding: 6px 8px; }
+tbody td { padding: 6px 8px; border-bottom: 1px solid #23272e; vertical-align: middle; }
+tbody tr:hover { background: #20242b; }
+.generals { max-height: 46vh; display: block; overflow: auto; }
+.generals thead { position: sticky; top: 0; background: #1d2026; }
+td.id { color: #6f7681; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tag { font-size: 12px; color: #e0c070; }
+.tag.muted { color: #6f7681; }
+.hint { color: #8b8578; font-size: 12px; margin: 8px 0 0; }
+.warning { color: #e0a050; font-size: 13px; margin: 8px 0 0; }
+.error { color: #e07060; font-size: 13px; margin: 4px 0 0; min-height: 1em; }
+#status { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px 24px;
+  background: #101216cc; color: #b8b1a0; font-size: 13px; border-top: 1px solid #23272e; }
+#status[data-kind="error"] { color: #e07060; }

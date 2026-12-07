@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的遊戲庫</title>
+<link rel="icon" href="/shell/icon.ico">
+<link rel="stylesheet" href="/shell/library.css">
+</head>
+<body>
+<header>
+  <h1>我的遊戲庫</h1>
+  <div class="versions">
+    <span>應用 <strong id="app-version">—</strong></span>
+    <span>引擎 <strong id="engine-version">—</strong></span>
+    <span id="program-source">—</span>
+    <button type="button" id="check-engine">檢查引擎更新</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>伺服器</h2>
+    <div class="server-row">
+      <input type="url" id="server-url" spellcheck="false" placeholder="https://dragon.720108.xyz">
+      <button type="button" id="save-server">保存</button>
+      <button type="button" id="reload">重新整理</button>
+      <button type="button" id="import-pack">匯入遊戲包…</button>
+      <button type="button" id="play">進入遊戲標題</button>
+    </div>
+    <p id="server-warning" class="warning" hidden>目前使用 http 明文連線，只建議自架測試；正式使用請改用 https。</p>
+    <p id="server-error" class="error"></p>
+  </section>
+
+  <section class="panel">
+    <h2>遊戲</h2>
+    <table>
+      <thead><tr><th>遊戲</th><th>伺服器版本</th><th>本機版本</th><th>狀態</th><th>操作</th></tr></thead>
+      <tbody id="games"></tbody>
+    </table>
+    <p class="hint">更新會清除該遊戲全部存檔（不保留備份）；本機武將修改會保留。</p>
+  </section>
+
+  <section class="panel" id="general-panel" hidden>
+    <h2 id="general-title">武將檔案</h2>
+    <div class="server-row">
+      <input type="search" id="general-filter" placeholder="輸入姓名或編號篩選">
+    </div>
+    <p class="hint" id="generals-count"></p>
+    <table class="generals">
+      <thead><tr><th>姓名</th><th>編號</th><th>武力</th><th>統率</th><th>政治</th><th>攻城</th><th>野戰</th><th>水戰</th><th>操作</th></tr></thead>
+      <tbody id="generals"></tbody>
+    </table>
+  </section>
+</main>
+
+<p id="status" role="status"></p>
+<script type="module" src="/shell/library.js"></script>
+</body>
+</html>

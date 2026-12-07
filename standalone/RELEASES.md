@@ -1,0 +1,51 @@
+# 單機版發佈紀錄
+
+`releases/<版本>.json` 由 `node tools/build_standalone_release.mjs` 產生，是唯一的機械清單；
+本檔案只寫「哪個版本改了什麼、怎麼驗的」，不重複清單內容。
+
+清單欄位：`version`、`createdAt`、`programDigest`（引擎樹 identity，等於 `dist/static-release.json`
+的 sha256）、`files[]`（`path`／`byteLength`／`md5`／`sha256` 雙摘要）、`includesRuntime`、
+`runtimeFiles`；加 `--zip` 時多一個 `zip`（整包大小與雙摘要）。
+
+## 未發佈
+
+目前沒有對外版本。`build/wolong-<版本>/` 與 `releases/<版本>.json` 是本機驗證產物，
+`releases/*.zip` 在 `.gitignore` 內，不進版控。
+
+## 0.1.0（開發中）
+
+範圍：M0–M4 完成，M5 設定頁與武將覆蓋層接線完成，M6 評重算時機與打包工具完成。
+
+- 殼：Electron 45、`app://wolong` 自訂協定、無監聽埠、單一 `data/wolong.db`、F11 全屏、最大化。
+- 內容：引擎樹與遊戲發佈全進 SQLite；`/play-api/v1/*` 本地等價物（無票、保留全部摘要校驗）。
+- 存檔：`gamesavestore` 換交易後端（同步 IPC → SQLite），網頁 IndexedDB 路徑未動。
+- 匯入：`.wolongpack` 單檔包，本機檔案（原生對話框）與服務端整包下載兩條入口，升級清該遊戲存檔。
+- 引擎：按檔案 sha256 增量升級、保留上一版、重啟生效、版本號顯示 digest 前 12 位與發佈時間。
+- 武將：`(gameId, generalId)` 覆蓋層，只影響新開局；恢復 = 刪覆蓋行。
+- 圖示：原版羽扇（`web/grf/ui/tool_ico1.png`，與網頁 favicon 同源）做成多尺寸 ICO，`wolong.exe` 檔案圖示（rcedit）、視窗圖示與殼頁面 favicon 三處一致。
+
+驗證（本機，不代表已部署）：
+
+| 項目 | 命令 | 結果 |
+| --- | --- | --- |
+| 內容層 | `node tools/verify-content.mjs` | 引擎 1477 檔入庫、發佈 173 資源 19 章、真客戶端全鏈路通 |
+| 存檔層 | `node --test tools/verify-saves.mjs` | 4/4（回滾、篡改偵測、落盤續存、目錄摘要） |
+| 匯入層 | `node --test tools/verify-pack.mjs` | 3/3（建包／冪等／升級清檔／降版拒絕／篡改拒絕／mock 三端點） |
+| 引擎升級 | `node --test tools/verify-engine.mjs` | 2/2（首裝全下、重裝零下、改一檔只下一次、不符整批拒絕） |
+| 網頁回歸 | `node tools/verify_player_restore_browser.mjs` | 38 checks 通過 |
+| `.sav` 匯入匯出 | `node --test tools/verify_game_save_exchange.mjs` | 1/1（20 份真實快照編碼→解碼→導入新庫、20 組負控制） |
+| 殼端到端 | `WOLONG_SMOKE=1 … electron main.js` | 章節窗渲染、存檔寫讀刪、整包下載入庫、引擎升級 1478 檔 4.46s |
+| 綠色包 zip | `node tools/build_standalone_release.mjs --zip`（tar.exe） | 1596 檔 / 475.0 MiB → zip 260 MiB，清單寫入雙摘要 |
+| zip 解壓實啟 | `tar.exe -x -f releases/wolong-0.1.0.zip` 到全新目錄 | `isPackaged=true`、`programTreeLoaded=true`、`origin=app://wolong`、載入「我的遊戲庫」、consoleErrors 空、exit 0 |
+| zip 內跑遊戲 | 同上，`WOLONG_DATA_DIR` 指向 dev 庫複本 + `WOLONG_SMOKE_GAME` | 標題「臥龍傳」、無 failureCard、consoleErrors 空、exit 0 |
+| 下載到開局 | `node tools/verify-download-run.mjs` | mock 三端點 → 設定伺服器 → 下載 3.8MB 整包 → 匯入（173 資源／19 章）→ 開新局 128 武將／195 據點／16 勢力、consoleErrors 空 |
+| 55A6 時機 | `node tools/verify-shell-rating.mjs` | 真發布資料開新局→存檔（殼 SQLite 後端 `saved: local`）→讀檔；兩次裝配各 123 名活動武將（attr≥0x80、排除 127）載入值＝哨兵重算值，無不符 |
+
+尚未驗證（缺口，不在本輪宣稱之內）：
+
+- 綠色包只在 Windows 10/11 x64 上驗過；Win10 1903 最低版與其他機器的乾淨環境未實測。
+- 「匯入遊戲包」的原生檔案對話框仍需人手點一次（無法自動化），匯入之後的鏈路已自動驗過。
+- `tools/verify-shell-rating.mjs` 走的是「本輪新建的存檔」；使用者既有的舊存檔未逐一回歸（同一條 `beginSavedGame` 路徑）。
+- 原生檔案對話框的人工流程（無法自動化點擊）。
+- `.sav` 在殼內（SQLite 後端）的端到端未單獨跑：編解碼有 `tools/verify_game_save_exchange.mjs`，存檔交易有 `tools/verify-saves.mjs`，兩段之間的接線未串起來測。
+- 真實服務端三個端點尚未上線，目前只有 `tools/mock-server.mjs`。

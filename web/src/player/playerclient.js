@@ -13,10 +13,17 @@ function entry(value) {
   check(typeof value.name === 'string' && typeof value.publishedAt === 'string' && Array.isArray(value.chapters) && value.chapters.length > 0 && value.chapters.every(id => isChapterId(id, value.gameId)) && new Set(value.chapters).size === value.chapters.length);
   return Object.freeze({ gameId: value.gameId, releaseId: value.releaseId, ordinal: value.ordinal, revision: value.revision, sourceDigest: value.sourceDigest, name: value.name, publishedAt: value.publishedAt, chapters: Object.freeze([...value.chapters]) });
 }
+// 網頁部屬只走 https。桌面單機殼在同一個 origin 提供同一套端點，所以只有當頁面本身是
+// app: 時才接受 app:；這不是可配置的白名單，也不會放寬 origin 必須完全相等的檢查。
+export const allowedSchemes = () => (globalThis.location?.protocol === 'app:' ? ['app:'] : ['https:']);
+// Node／非 special scheme 的 URL.origin 是 'null'，改以協定+主機組成標準形式比相等。
+export const canonicalOrigin = parsed => (parsed.origin === 'null' ? `${parsed.protocol}//${parsed.host}` : parsed.origin);
 export function createPlayerReader({ origin, fetch: transport = globalThis.fetch, timeoutMs = 60000 }) {
   let parsed;
   try { parsed = new URL(origin); } catch { throw new TypeError('player HTTPS origin required'); }
-  if (parsed.protocol !== 'https:' || parsed.origin !== origin || typeof transport !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) throw new TypeError('player HTTPS origin, fetch and bounded timeout required');
+  // Node 對非 special scheme 回傳 origin 'null'；以協定+主機組成標準形式再與 origin 比相等，
+  // 不降低「origin 必須等於自身標準形式」這個條件。
+  if (!allowedSchemes().includes(parsed.protocol) || canonicalOrigin(parsed) !== origin || typeof transport !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) throw new TypeError('player origin, fetch and bounded timeout required');
   async function request(path, params, token, max, guard = () => {}) {
     guard();
     const url = new URL(path, origin);

@@ -1,14 +1,15 @@
 // Trusted HTTPS origin + fixed program base -> bounded season PNG bytes.
 // No program discovery/admission: the pack still verifies its signed manifest.
 import { MAX_RESOURCE_BYTES, sha256 } from './runtimecontract.js';
-import { PlayerReaderError } from './playerclient.js';
+import { PlayerReaderError, allowedSchemes, canonicalOrigin } from './playerclient.js';
 const pathPattern = /^content\/builtin\/compiled\/map-2-[a-f0-9]{64}\/(?:map_atlas_|map_tiles_)(?:spring|summer|autumn|winter)\.png$/;
 class StaticReadError extends PlayerReaderError {}
 const fail = (code, status = 0) => { throw new StaticReadError(code, status); };
 export function createPlayerStaticReader({ origin, basePath = '/', fetch: transport = globalThis.fetch, timeoutMs = 60000 }) {
   let parsed;
   try { parsed = new URL(origin); } catch { throw new TypeError('static HTTPS origin required'); }
-  if (parsed.protocol !== 'https:' || parsed.origin !== origin || typeof transport !== 'function' ||
+  // 桌面單機殼以 app:// 同源提供程式樹；網頁部屬仍只接受 https。
+  if (!allowedSchemes().includes(parsed.protocol) || canonicalOrigin(parsed) !== origin || typeof transport !== 'function' ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000)
     throw new TypeError('static HTTPS origin, fetch and bounded timeout required');
   if (typeof basePath !== 'string' || !(basePath === '/' || /^\/program-assets\/[a-f0-9]{64}\/$/.exec(basePath)?.[0] === basePath))

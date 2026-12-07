@@ -11,8 +11,7 @@ import { createPlayerEnvironment } from './playerenvironment.js';
 import { createPlayerSaveStore } from './playersaves.js';
 import { capturePlayerSaveRepository, createPlayerSaveRepository } from './playerrepository.js';
 import { createPlayerSessionHost } from './playersessionhost.js';
-import { createGameSaveStore } from '../core/gamesavestore.js';
-import { readGameSaveCatalogs } from '../core/gamesavecatalogs.js';
+import { inspectLocalSaveCatalogs, openPlayerSaveStore } from './saveadapter.js';
 import { TRIAL_COMPILER_REVISION } from '../content/authoring/trialcompile.js';
 import { isGameId } from './runtimecontract.js';
 
@@ -40,7 +39,7 @@ export function mountPublicCatalog(root, { selectionVisible = true } = {}) {
   Object.assign(node.style, { position: 'fixed', top: '8px', left: 'max(16px, calc((100vw - 560px) / 2))', width: 'min(560px, calc(100vw - 32px))', zIndex: '10000', fontSize: '14px', color: '#201800' });
   root.append(node);
   const view = mountPlayerCatalog({ root: node, reader, selectionVisible,
-    readLocalCatalogs: selectionVisible ? () => readGameSaveCatalogs({ databaseName: 'wolong-web', getIndexedDB: () => indexedDB }) : undefined,
+    readLocalCatalogs: selectionVisible ? inspectLocalSaveCatalogs : undefined,
   });
   void view.refresh();
   return Object.freeze({ node, view, close() { view.close(); node.remove(); } });
@@ -114,7 +113,7 @@ function gameRecordMenu(reader, selection, store, policy, root) {
 export async function bindFormalGame({ gameId, mode = 'new', restoreFinished }) {
   if (!isGameId(gameId)) throw new TypeError('game id required');
   const reader = createPlayerReader({ origin: location.origin });
-  const store = createGameSaveStore({ gameId, databaseName: 'wolong-web', getIndexedDB: () => indexedDB });
+  const store = openPlayerSaveStore(gameId);
   const registry = await reader.registry();
   const selection = registry.directory.find(entry => entry.gameId === gameId);
   if (!selection) throw new Error('current listed game unavailable');
@@ -175,7 +174,7 @@ export async function launchPublicPlayer({ opening, startApp, request, root = do
     const reader = createPlayerReader({ origin: location.origin });
     // Same browser origin/store as the built-in player; disjoint game keys. No
     // legacy migration, fallback database, or remote save transport.
-    const store = createGameSaveStore({ gameId, databaseName: 'wolong-web', getIndexedDB: () => indexedDB });
+    const store = openPlayerSaveStore(gameId);
     const registry = await reader.registry();
     const selection = registry.directory.find(entry => entry.gameId === gameId);
     if (!selection) {

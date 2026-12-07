@@ -1,0 +1,344 @@
+// 《臥龍傳》單機版桌面殼。
+// 邊界：這個檔案只負責「視窗 + app:// 協定 + 資料目錄 + 內容伺服器接線」；
+// 內容／存檔／下載／設定分別在 store、saverepository、importer、settings，不把業務塞進 main。
+// 已拍板：Electron 綠色包、Win10 1903+/x64、標準系統邊框、最大化、F11 全屏、不寫 AppData。
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from 'electron';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join, sep } from 'node:path';
+import { createContentServer } from './contentserver.mjs';
+import { ensureWritableDataDir, resolveDataDir } from './datadir.mjs';
+import { createDiskProgramTree, resolveProgramDir } from './programtree.mjs';
+import { createPackageClient } from './net/packageclient.mjs';
+import { openStore } from './store/db.mjs';
+import { currentProgram, programAsset } from './store/program.mjs';
+import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
+import { importPack } from './store/importer.mjs';
+import { listOverrides, readGeneralArchive, resetOverride, saveOverride } from './store/generals.mjs';
+import { createSaveTransactionBridge } from './store/saves.mjs';
+import { readServerUrl, writeServerUrl } from './store/settings.mjs';
+
+// 啟動軌跡（只在 WOLONG_TRACE 指定時寫；打包後 GUI 沒有 stdout，靠這個定位早期失敗）。
+const trace = message => {
+  const file = process.env.WOLONG_TRACE;
+  if (!file) return;
+  try { appendFileSync(file, `${new Date().toISOString()} ${message}\n`); } catch { /* 軌跡不是啟動前提 */ }
+};
+trace('module loaded');
+
+const SCHEME = 'app';
+const HOST = 'wolong';
+const SMOKE = process.env.WOLONG_SMOKE === '1';
+
+// 自訂 scheme 必須在 ready 前註冊：standard 讓相對路徑與 URL 語意正常，
+// secure 讓 IndexedDB/crypto.subtle 可用，supportFetchAPI 讓引擎的 fetch 走得通。
+protocol.registerSchemesAsPrivileged([{
+  scheme: SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, codeCache: true },
+}]);
+
+// 綠色包核心：userData / sessionData 一併搬進 data/，否則 Chromium 仍會寫 %APPDATA%。
+const dataDir = resolveDataDir({ isPackaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath() });
+trace(`dataDir=${dataDir} isPackaged=${app.isPackaged} appPath=${app.getAppPath()}`);
+try {
+  ensureWritableDataDir(dataDir);
+  trace('data dir writable');
+} catch (error) {
+  trace(`data dir failed: ${error?.message ?? error}`);
+  dialog.showErrorBox('無法啟動', `資料目錄不可寫：\n${dataDir}\n\n請把整個遊戲目錄移到有寫入權限的位置再啟動。\n\n${error?.message ?? error}`);
+  app.exit(1);
+}
+app.setPath('userData', join(dataDir, 'shell'));
+app.setPath('sessionData', join(dataDir, 'shell'));
+app.setAppUserModelId('com.wolong.standalone');
+
+const log = (level, message) => {
+  try { appendFileSync(join(dataDir, 'shell.log'), `${new Date().toISOString()} ${level} ${message}\n`); } catch { /* 日誌不是啟動前提 */ }
+};
+
+/** 應用版本取本殼自己的 package.json；打包後同一份檔案仍在 asar 內。 */
+function readAppVersion() {
+  try {
+    const manifest = JSON.parse(String(readFileSync(join(import.meta.dirname, 'package.json'), 'utf8')));
+    return typeof manifest.version === 'string' ? manifest.version : '0.0.0';
+  } catch { return '0.0.0'; }
+}
+
+const programDir = resolveProgramDir({ isPackaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath() });
+let diskTree = null;
+let store = null;
+let saves = null;
+let server = null; // ready 前為 null：未就緒一律 503，不讓例外穿透 protocol handler
+
+const unavailable = reason => new Response(JSON.stringify({ error: reason }), {
+  status: 503,
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});
+
+function registerAppProtocol() {
+  protocol.handle(SCHEME, async request => {
+    if (server === null) return unavailable('STORE_UNAVAILABLE');
+    if (new URL(request.url).host !== HOST) return new Response('Not Found', { status: 404 });
+    try {
+      return await server.handle(request);
+    } catch (error) {
+      log('error', `protocol handler failed: ${error?.stack ?? error}`);
+      return unavailable('READER_UNAVAILABLE');
+    }
+  });
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 960,
+    useContentSize: true,
+    show: false,
+    backgroundColor: '#141414',
+    title: '臥龍傳',
+    // 視窗／工作列圖示＝原版標題書法提煉的 assets/wolong.ico（與 wolong.exe 檔案圖示同源）。
+    icon: join(import.meta.dirname, 'assets', 'wolong.ico'),
+    autoHideMenuBar: true,
+    // sandbox: false 只為了讓 preload 能 require 本地 savesadapter.cjs（沙箱 preload 不能載入相對檔案）。
+    // 渲染進程仍然沒有 Node：nodeIntegration 關、contextIsolation 開，只暴露存檔橋。
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false, backgroundThrottling: false,
+      preload: join(import.meta.dirname, 'preload.cjs') },
+  });
+  // 玩家需求：F11 全屏。遊戲本身不佔用任何 F 鍵（全倉核對過），因此不會搶鍵。
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'F11') return;
+    event.preventDefault();
+    win.setFullScreen(!win.isFullScreen());
+  });
+  win.once('ready-to-show', () => win.show());
+  win.webContents.on('preload-error', (_event, path, error) => log('error', `preload failed: ${path} ${error?.stack ?? error}`));
+  win.webContents.on('render-process-gone', (_event, details) => { saves?.abort(); log('error', `render process gone: ${JSON.stringify(details)}`); });
+  win.on('closed', () => { saves?.abort(); });
+  win.webContents.on('did-fail-load', (_event, code, description, url) => log('error', `did-fail-load ${code} ${description} ${url}`));
+  win.on('page-title-updated', event => event.preventDefault()); // 視窗標題固定，不隨頁面 <title> 變動
+  // 起始頁是殼自己的「我的遊戲庫」：匯入／更新／設定都在這裡，遊戲從這裡進入。
+  void win.loadURL(`${SCHEME}://${HOST}/shell/library.html`);
+  return win;
+}
+
+/** 煙霧驗證：無需 Playwright 就能確認程式樹載入、本地 /play-api、視窗能力與 F11 路徑。 */
+async function smoke(win) {
+  const consoleErrors = [];
+  win.webContents.on('console-message', event => {
+    if (event.level === 'error') consoleErrors.push(String(event.message).slice(0, 300));
+  });
+  const gameId = process.env.WOLONG_SMOKE_GAME;
+  if (gameId) {
+    // 正式入口：?formalGame=<id>&mode=new 直接走「新遊戲」裝配，不經標題選單點擊。
+    await win.loadURL(`${SCHEME}://${HOST}/index.html?formalGame=${gameId}&mode=new`);
+    await new Promise(done => setTimeout(done, Number(process.env.WOLONG_SMOKE_WAIT ?? 12000)));
+  }
+  const probe = await win.webContents.executeJavaScript(`(async () => {
+    const response = await fetch('/play-api/v1/registry', { cache: 'no-store' });
+    const value = await response.json();
+    const canvas = document.querySelector('canvas');
+    return { origin: location.origin, href: location.href, title: document.title, canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
+      status: response.status, contentType: response.headers.get('content-type'),
+      directory: (value.directory || []).map(row => ({ gameId: row.gameId, name: row.name, ordinal: row.ordinal, chapters: row.chapters.length })),
+      announcements: Array.isArray(value.announcements) ? value.announcements.length : -1,
+      announcementsError: value.announcementsError ?? null, generation: value.generation ?? null,
+      failureCard: !!document.querySelector('.player-public-failure'),
+      catalogs: document.querySelectorAll('.player-public-catalog').length,
+      buttons: [...document.querySelectorAll('button')].map(node => (node.id ? '#' + node.id + ':' : '') + (node.textContent || '').trim()).slice(0, 24),
+      selectOptions: [...document.querySelectorAll('.player-public-catalog option')].map(node => node.textContent.trim()).slice(0, 12),
+      catalogHtml: (document.querySelector('.player-public-catalog')?.outerHTML ?? '').replace(/\\s+/g, ' ').slice(0, 600),
+      text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 240) };
+  })()`);
+  probe.consoleErrors = consoleErrors;
+  if (process.env.WOLONG_SMOKE_EVAL) {
+    probe.evalResult = await win.webContents.executeJavaScript(process.env.WOLONG_SMOKE_EVAL).catch(error => String(error?.message ?? error));
+    await new Promise(done => setTimeout(done, 4000));
+  }
+  if (process.env.WOLONG_SMOKE_CLICK) {
+    const [x, y] = process.env.WOLONG_SMOKE_CLICK.split(',').map(Number);
+    win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    probe.clicked = { x, y };
+    await new Promise(done => setTimeout(done, Number(process.env.WOLONG_SMOKE_CLICK_WAIT ?? 6000)));
+  }
+  if (process.env.WOLONG_SMOKE_SHOT) {
+    const image = await win.webContents.capturePage();
+    (await import('node:fs')).writeFileSync(process.env.WOLONG_SMOKE_SHOT, image.toPNG());
+    probe.shot = process.env.WOLONG_SMOKE_SHOT;
+  }
+  win.maximize();
+  await new Promise(done => setTimeout(done, 400));
+  const maximized = win.isMaximized();
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+  await new Promise(done => setTimeout(done, 500));
+  const fullByF11 = win.isFullScreen();
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+  await new Promise(done => setTimeout(done, 500));
+  const fullToggledBack = win.isFullScreen();
+  const report = {
+    electron: process.versions.electron,
+    node: process.versions.node,
+    chrome: process.versions.chrome,
+    dataDir,
+    programDir,
+    programTreeLoaded: diskTree !== null,
+    renderer: probe,
+    window: { maximized, fullByF11, fullToggledBack },
+  };
+  // 打包後的 GUI 程式沒有 stdout，煙霧結果同時落到 data/smoke.json。
+  try { appendFileSync(join(dataDir, 'smoke.json'), JSON.stringify(report) + '\n'); } catch { /* 日誌非必要 */ }
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  app.quit();
+}
+
+if (!SMOKE && !app.requestSingleInstanceLock()) {
+  app.exit(0); // 已有一個實例持有同一個 data/，第二個直接退出（綠色包常被雙擊兩次）
+} else {
+  app.on('second-instance', () => {
+    const [win] = BrowserWindow.getAllWindows();
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  trace('waiting ready');
+  app.whenReady().then(() => {
+    trace('ready');
+    Menu.setApplicationMenu(null); // 移除預設選單，避免 F11 被系統加速键吃掉
+    try {
+      diskTree = createDiskProgramTree(programDir);
+    } catch (error) {
+      log('warn', `磁碟引擎樹不可用：${error?.message ?? error}`);
+    }
+    try {
+      store = openStore(join(dataDir, 'wolong.db'));
+    } catch (error) {
+      dialog.showErrorBox('無法啟動', `資料庫無法開啟：\n${join(dataDir, 'wolong.db')}\n\n${error?.message ?? error}`);
+      app.exit(1);
+      return;
+    }
+    // 存檔：渲染進程的同步 IPC → 主進程同一個 SQLite 交易。並發交易或寫錯模式都由橋拒絕。
+    saves = createSaveTransactionBridge({ db: store });
+    const reply = work => {
+      try { return work(); } catch (error) { return { __error: String(error?.message ?? error) }; }
+    };
+    ipcMain.on('wolong:save-tx', (event, payload) => { event.returnValue = reply(() => saves.handle(payload)); });
+    ipcMain.on('wolong:save-catalogs', event => { event.returnValue = reply(() => saves.readCatalogs()); });
+    // 武將覆蓋（扁平表）：preload 在開機時同步取一次，裝配時由引擎套用。
+    ipcMain.on('wolong:general-overrides', event => {
+      event.returnValue = reply(() => {
+        const map = {};
+        for (const row of store.prepare('SELECT game_id, general_id, force, lead, politics, siege, field, naval FROM general_override').all()) {
+          map[row.general_id] = { force: row.force, lead: row.lead, politics: row.politics,
+            siege: row.siege, field: row.field, naval: row.naval };
+        }
+        return map;
+      });
+    });
+    ipcMain.handle('wolong:library', async () => {
+      const installed = store.prepare(`SELECT g.game_id AS gameId, g.name AS name, r.release_id AS releaseId, r.ordinal AS ordinal,
+          r.revision AS revision, r.published_at AS publishedAt,
+          (SELECT COUNT(*) FROM save_record s WHERE s.game_id = g.game_id) AS saves
+        FROM game g JOIN release r ON r.game_id = g.game_id WHERE g.deleted = 0 ORDER BY g.name`).all()
+        .map(row => ({ ...row, saves: row.saves }));
+      const { base, insecure } = readServerUrl(store);
+      let list = [], error = null;
+      try {
+        const client = createPackageClient({ baseUrl: base, timeoutMs: 20000 });
+        const registryUrl = `${client.base}/play-api/v1/registry`;
+        const response = await fetch(registryUrl, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const value = await response.json();
+        list = (Array.isArray(value.directory) ? value.directory : []).map(row => ({ gameId: row.gameId, name: row.name,
+          ordinal: row.ordinal, revision: row.revision, releaseId: row.releaseId }));
+      } catch (cause) {
+        error = `伺服器遊戲清單不可用：${cause?.message ?? cause}`;
+      }
+      return { installed, server: { base, insecure, list, error } };
+    });
+    ipcMain.handle('wolong:library-set-server', (_event, value) => reply(() => writeServerUrl(store, value)));
+    ipcMain.handle('wolong:generals-list', (_event, gameId) => reply(() => ({
+      generals: readGeneralArchive(store, gameId), overrides: listOverrides(store, gameId),
+    })));
+    ipcMain.handle('wolong:general-save', (_event, row) => reply(() => saveOverride(store, row)));
+    ipcMain.handle('wolong:general-reset', (_event, row) => reply(() => resetOverride(store, row)));
+    // 匯入兩條入口：本機 .wolongpack（原生對話框）與服務端下載。兩者都走 importPack，
+    // 整包先驗摘要再入庫，升級時清該遊戲存檔；沒有「部分可用」或半批狀態。
+    ipcMain.handle('wolong:import-pack-file', async () => {
+      const picked = await dialog.showOpenDialog({ title: '匯入遊戲包', properties: ['openFile'],
+        filters: [{ name: '臥龍傳遊戲包', extensions: ['wolongpack'] }] });
+      if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
+      return reply(() => ({ ...importPack(store, { file: picked.filePaths[0], source: 'file' }), file: picked.filePaths[0] }));
+    });
+    const engineClient = () => {
+      const { base, insecure } = readServerUrl(store);
+      return { client: createPackageClient({ baseUrl: base }), base, insecure };
+    };
+    ipcMain.handle('wolong:engine-check', async () => {
+      try {
+        const { client, base, insecure } = engineClient();
+        const manifest = await client.engineManifest();
+        const installed = engineVersionInfo(store);
+        return { base, insecure, available: manifest.digest, publishedAt: manifest.publishedAt,
+          installed, pending: manifest.digest !== installed.digest };
+      } catch (error) {
+        log('error', `engine check failed: ${error?.message ?? error}`);
+        return { __error: String(error?.message ?? error) };
+      }
+    });
+    ipcMain.handle('wolong:engine-upgrade', async () => {
+      try {
+        const { client } = engineClient();
+        const manifest = await client.engineManifest();
+        const result = await installEngine(store, { manifestBytes: manifest.bytes, publishedAt: manifest.publishedAt, client });
+        return { ...result, engine: engineVersionInfo(store), relaunchRequired: !result.reused };
+      } catch (error) {
+        log('error', `engine upgrade failed: ${error?.message ?? error}`);
+        return { __error: String(error?.message ?? error) };
+      }
+    });
+    // 引擎改動只有重啟才生效（不熱換正在跑的程式樹）。
+    ipcMain.handle('wolong:relaunch', () => { app.relaunch(); app.exit(0); return { relaunching: true }; });
+    ipcMain.handle('wolong:version', () => ({ appVersion: readAppVersion(), electron: process.versions.electron,
+      engine: engineVersionInfo(store), programSource: upgraded ? 'downloaded' : 'bundled' }));
+    ipcMain.handle('wolong:download-pack', async (_event, gameId) => {
+      const { base, insecure } = readServerUrl(store);
+      if (typeof gameId !== 'string' || gameId.length === 0) return { __error: 'gameId required' };
+      try {
+        const client = createPackageClient({ baseUrl: base });
+        const bytes = await client.packageBytes(gameId);
+        const temp = join(dataDir, 'tmp');
+        await mkdir(temp, { recursive: true });
+        const file = join(temp, `${gameId}-${Date.now()}.wolongpack`);
+        await writeFile(file, bytes);
+        try {
+          return { ...importPack(store, { file, source: 'server' }), insecure };
+        } finally {
+          await rm(file, { force: true });
+        }
+      } catch (error) {
+        log('error', `package download failed: ${error?.message ?? error}`);
+        return { __error: String(error?.message ?? error) };
+      }
+    });
+    // 引擎來源二選一，不逐檔混用：庫裡有目前版本就只讀庫（下載到的升級），
+    // 否則退回綠色包隨附的 dist。升級後必須 relaunch 才會生效，因此這裡每次啟動只判定一次。
+    const upgraded = currentProgram(store) !== null;
+    const shellRoot = join(import.meta.dirname, 'shell');
+    server = createContentServer({
+      db: store,
+      readProgramFile: upgraded ? path => programAsset(store, path) : path => diskTree?.read(path) ?? null,
+      // 殼自己的頁面（我的遊戲庫）：不進程式樹、不影響 programDigest。
+      readShellFile: path => {
+        const absolute = join(shellRoot, path);
+        if (!absolute.startsWith(shellRoot + sep) || !/\.(html|js|css|png|svg)$/.test(path)) return null;
+        try { return new Uint8Array(readFileSync(absolute)); } catch { return null; }
+      },
+      log,
+    });
+    registerAppProtocol();
+    const win = createWindow();
+    if (SMOKE) win.webContents.once('did-finish-load', () => { smoke(win).catch(error => { log('error', `smoke failed: ${error?.stack ?? error}`); app.exit(1); }); });
+    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  });
+  app.on('window-all-closed', () => app.quit());
+}

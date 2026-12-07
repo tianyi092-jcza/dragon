@@ -3,11 +3,14 @@
 import { saveIdentity, saveInteger, saveDigest, saveObject, saveJSON, saveInput, saveRecord, saveSummary,
   saveCatalog, saveToken, checkSaveToken, gameSaveKeys, hashSaveText } from "./gamesavecodec.js";
 export class GameSaveConflictError extends Error { constructor() { super("game save changed; reread required"); this.name = "GameSaveConflictError"; } }
-export function createGameSaveStore({ gameId, databaseName, getIndexedDB, createRecordId = () => globalThis.crypto.randomUUID() }) {
-  saveIdentity(gameId); saveIdentity(databaseName);
-  if (typeof getIndexedDB !== "function" || typeof createRecordId !== "function") throw new TypeError("explicit save adapters required");
+export function createGameSaveStore({ gameId, databaseName, getIndexedDB, createRecordId = () => globalThis.crypto.randomUUID(), createTransaction }) {
+  // 後端二選一：網頁版給 getIndexedDB，桌面單機殼注入同步 SQLite 交易工廠。
+  // 兩者必須是同一個 transaction(mode, action) 契約：action 內的讀寫在同步期完成。
+  const injected = typeof createTransaction === "function";
+  saveIdentity(gameId); if (!injected) saveIdentity(databaseName);
+  if (typeof createRecordId !== "function" || (!injected && typeof getIndexedDB !== "function")) throw new TypeError("explicit save adapters required");
   const catalogKey = gameSaveKeys(gameId, 0).catalog;
-  function transaction(mode, action) {
+  const transaction = injected ? createTransaction : function indexedDbTransaction(mode, action) {
     return new Promise((resolve, reject) => {
       let database, settled = false, failure, result;
       const finish = (...errors) => { if (settled) return; settled = true; database?.close(); if (errors.length) reject(errors[0]); else resolve(result); };
@@ -33,7 +36,7 @@ export function createGameSaveStore({ gameId, databaseName, getIndexedDB, create
         } catch (error) { if (tx) abort(error); else finish(error); }
       };
     });
-  }
+  };
   function readPair(store, request, slot, done) {
     const raw = {}; let remaining = 2;
     const received = (key, value) => { raw[key] = value; if (--remaining === 0) done(raw); };

@@ -63,3 +63,9 @@ tools/kaotest*.png
 /web/capture/*.psd
 /web/grf/Codex 图像 *.png
 /web/grf/loginbg.png
+
+# 單機版（Electron 綠色包）：只入庫清單與日誌，不入庫依賴、資料庫與打包產物
+/standalone/node_modules/
+/standalone/data/
+/standalone/build/
+/standalone/releases/*.zip
