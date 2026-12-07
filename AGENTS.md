@@ -14,6 +14,8 @@
 | 邊界 | 入口與不可破壞的行為 |
 | --- | --- |
 | 玩家准入／存讀 | `reader/{site,chapter-runtime}.js`、`web/src/app/`、`web/src/core/{gamesavestore,saverepository}.js`。同源 IndexedDB `wolong-web/saves` 的目錄與正文同交易；正式遊戲追加存檔，不覆蓋。讀檔不熱換 scenario，核遊戲、版本及所存章 manifest 摘要，准入及預裝配成功才安裝。章由 `chapterId` 識別，不用目錄順序代替。戰鬥、未完續段、裝配與故障期間禁存。 |
+| 開場／標題 | `web/intro/app.js` 負責音樂與開場；`web/src/boot.js` 接至 `ui/startmenu.js`。音樂就緒不等於選單可操作：首頁沿用中央載入提示，直到「新遊戲：是／否」繪妥並綁定輸入。目錄載入、空白與失敗由目錄本身呈現。標題尚無世界，調整視窗不應計算地圖邊界。 |
+| 標題讀檔 | `web/src/player/{playerrestore,playerpack}.js` 只為有相符本機記錄的章預檢；點選後重新准入、核章摘要及所選存檔 token。視窗內可重用最近一章的資源位元組，但依新 manifest 重驗，不重用准入票。`ui/saverecordrow.js` 共畫記錄列；`ui/loading.js` 的遮罩保留列表直到地圖就緒，不露出上一層選單。 |
 | 玩家輸入／戰略消息 | `web/src/ui/gamebar.js` 協調輸入優先級、地圖鎖與時鐘；草稿、命中與退層歸各工作流，不為行數拆檔。編成及行軍確認才進 `playerformation.js`／`playermarch.js`；無合法落城不扣兵、不改武將。`strategicmessagequeue.js` 等當前消息返回才續派；`messagecard.js` 管計時與回調。換卡或回標題不是確認；派使者不是外交已結算。 |
 | 規則／表現 | `web/src/game/{navigation,battle}/` 與戰略調度持有路線、RNG 與規則狀態，`ui/`、`render/` 不推進它們。原域 384×256、192 據點、128 軍團槽、22 正常勢力、24×24 外交矩陣；擴圖不放寬保留槽或 byte。戰略事件 `epoch*64+slot` 不雙派；`playerOpening` 只在 fresh 安裝。見[調度合同](docs/d2-event-scheduler-plan.md)、[行軍](docs/re-notes-march-pathfinding.md)、[戰術生命週期](docs/re-notes-tactical-lifecycle.md)及相關 SKILL 原證。 |
 | 地圖工作台 | `editor-ui/src/{BaseMapPanel.vue,mapcanvas.js,basemap.js}` 展示；`web/src/editor/` 預演；`server/{mapworkspace,copyprofile,systembasemapstore}.js` 依同一命令重算，不信任前端平面。模板、公共圖、章圖各自授權及保存；系統模板限管理員。 |
@@ -39,6 +41,7 @@
 - 遮住的裝飾仍可能決定規則或小地圖地理，不按「看不見」刪除。改圖先核對象與引用，逐格比對 `composeMapLayers` 輸出；純裝飾與動到路城的命令分別校驗。`buildRoad` 認證既鋪走廊，不是鋪路。預演、撤銷及拒絕不能留下半批；保存回執後重讀，413 不是成功，結果未知不盲重送。
 - 建置、檢查、服務刷新不同。Vue 改後同步 `shell-ui.txt`、CSS 與授權清單；`web/src/**` 改後重建 `trialweb.txt`。`server/public/*.txt` 由進程 import，只重啟自己持有的實例。模板初始化成功不等於開發服務冷啟成功：staging 仍核 `server/available-library.txt` 的 `programHashes`，不得手改清單或用舊庫掩蓋指紋不符。
 - 架構為 `sadcloud` 單 VPS、玩家與編輯器分服務；操作前按[存儲佈局 §18](docs/game-storage-layout.md#18-迁回-sadcloud2026-11-09-utc-起现行生产)核主機、目錄、程序與 pin。用實際在架包驗候選程式及外部頭像／季圖；核最終產物完整清單與 SHA，不以 dev 版本或 `--source-only` 代替。程式回退保留之後的資料寫入，SQLite WAL 用一致備份，不裸拷主庫。
+- 盤點磁碟時區分玩家包、正式內容、建置目錄、鏡像層及備份；硬連結與共享層不能重複計算。清理前逐項核對現役服務、回退目的版本、nginx 別名與掛載；以清理前後根分區可用量計算實際收益。歷史收據不代表某個鏡像或目錄仍在，也不是再次清理的授權。
 - `EDITOR_SINGLE_USER=1` 只免除新會話期限，不免登出、撤銷、權限與 CSRF。提交、推送、部署、真實資料遷移各別授權；Git 遠端 `github`，當次操作當次核對，不覆蓋其他會話改動。
 
 ## 5. 常用命令與分級驗證
@@ -58,6 +61,9 @@ node tools/build_trial_web_bundle.mjs
 node tools/verify_template_resources.mjs
 node --test --test-concurrency=1 tools/verify_retired_editor_game.mjs tools/verify_retired_game.mjs tools/verify_prepare_deploy.mjs
 node tools/verify_copy_http_roundtrip.mjs --publication-only
+# 玩家標題：開場等待與實際可操作邊界；讀檔含隔離 IndexedDB
+node tools/verify_opening_loading_browser.mjs
+node tools/verify_player_restore_browser.mjs
 # 實際本地發布樣本（指定遊戲、隔離玩家存檔）
 node tools/prepare_deploy.mjs
 node tools/verify_dev_formal_site.mjs <本地發布遊戲UUID>
