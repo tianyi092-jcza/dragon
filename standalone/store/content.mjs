@@ -48,12 +48,30 @@ export function importRelease(db, { dir, name, publishedAt, source = 'distributi
     if (existing.runtime_sha256 !== release.runtimeSha) throw new Error(`發佈 ${identity.releaseId} 已存在且內容不同，不可變內容不得覆寫`);
     return { ...identity, reused: true, chapters: release.root.chapters.length };
   }
-  const resources = Object.entries(release.root.resources).map(([role, ref]) => {
+  // 資源位元組：v1 全在 root.resources；v2 每章一個索引（root.indexes[i]），資源在章索引裡。
+  // v2 的 role 加章前綴，否則 19 章的 manifest／asset:* 會撞 release_resource 主鍵；
+  // 讀取端（contentserver）只按 sha 從 object 取 blob，所以前綴不影響執行期解析。
+  const provision = (role, ref) => {
     const { bytes, source: origin } = resolveResourceBytes(release, ref.key, readProgramAsset);
     if (bytes.length !== ref.byteLength) throw new Error(`資源長度不符：${role}（宣告 ${ref.byteLength}，實際 ${bytes.length}）`);
     if (sha256Of(bytes) !== ref.sha256) throw new Error(`資源摘要不符：${role}`);
     return { role, ref, bytes, origin };
-  });
+  };
+  const resources = [];
+  if (release.root.version === 1) {
+    for (const [role, ref] of Object.entries(release.root.resources)) resources.push(provision(role, ref));
+  } else {
+    if (!Array.isArray(release.root.indexes) || release.root.indexes.length !== release.root.chapters.length)
+      throw new Error(`runtime v2 章索引數量不符：${release.dir}`);
+    for (const [position, chapterId] of release.root.chapters.entries()) {
+      const indexRef = release.root.indexes[position];
+      const indexBytes = provision(`index:${chapterId}`, indexRef);
+      resources.push(indexBytes);
+      const childIndex = parseJSON(indexBytes.bytes);
+      if (!childIndex?.resources) throw new Error(`章索引缺少資源表：${chapterId}`);
+      for (const [role, ref] of Object.entries(childIndex.resources)) resources.push(provision(`chapter:${chapterId}:${role}`, ref));
+    }
+  }
   const chapterRows = (release.root.chapterIndex ?? []).map((row, position) => ({
     chapterId: row.chapterId,
     position,

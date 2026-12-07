@@ -86,14 +86,34 @@ export function createStandaloneService({ distRoot, env }) {
     if (root.version !== 1 && root.version !== 2) return { error: 'PACKAGE_UNAVAILABLE', status: 503 };
     if (root.gameId !== gameId || root.releaseId !== entry.releaseId || root.ordinal !== entry.ordinal) return { error: 'PACKAGE_UNAVAILABLE', status: 503 };
 
-    const roles = Object.entries(root.resources ?? {});
-    if (roles.length === 0) return { error: 'PACKAGE_UNAVAILABLE', status: 503 };
-    const objects = [];
+    // runtime v1：資源全在 root.resources；v2：每章一個索引（root.indexes[i]），資源在章索引裡。
+    // 包裡的 role 對 v2 加章前綴，避免 19 章的 manifest／asset:* 撞同一主鍵；讀取端只按 sha 取 blob。
+    const objects = new Map();
     const resources = [];
-    for (const [role, ref] of roles.sort(([left], [right]) => left.localeCompare(right))) {
-      const bytes = await bucketBytes(ref, 'PACKAGE_UNAVAILABLE');
-      objects.push({ sha256: ref.sha256, byteLength: ref.byteLength, bytes });
+    const collect = async (role, ref) => {
+      const bytes = objects.get(ref.sha256)?.bytes ?? await bucketBytes(ref, 'PACKAGE_UNAVAILABLE');
+      objects.set(ref.sha256, { sha256: ref.sha256, byteLength: ref.byteLength, bytes });
       resources.push({ role, sha256: ref.sha256, byteLength: ref.byteLength, contentType: ref.contentType });
+    };
+    objects.set(release.runtime.sha256, { sha256: release.runtime.sha256, byteLength: release.runtime.byteLength, bytes: runtime });
+    if (root.version === 1) {
+      const roles = Object.entries(root.resources ?? {});
+      if (roles.length === 0) return { error: 'PACKAGE_UNAVAILABLE', status: 503 };
+      for (const [role, ref] of roles.sort(([left], [right]) => left.localeCompare(right))) await collect(role, ref);
+    } else {
+      if (!Array.isArray(root.indexes) || root.indexes.length !== root.chapters.length) return { error: 'PACKAGE_UNAVAILABLE', status: 503 };
+      for (const [position, chapterId] of root.chapters.entries()) {
+        const indexRef = root.indexes[position];
+        const indexBytes = await bucketBytes(indexRef, 'PACKAGE_UNAVAILABLE');
+        objects.set(indexRef.sha256, { sha256: indexRef.sha256, byteLength: indexRef.byteLength, bytes: indexBytes });
+        resources.push({ role: `index:${chapterId}`, sha256: indexRef.sha256, byteLength: indexRef.byteLength, contentType: indexRef.contentType });
+        const child = JSON.parse(new TextDecoder().decode(indexBytes));
+        const roles = Object.entries(child.resources ?? {});
+        if (child.gameId !== gameId || child.releaseId !== entry.releaseId || child.ordinal !== entry.ordinal || roles.length === 0) {
+          return { error: 'PACKAGE_UNAVAILABLE', status: 503 };
+        }
+        for (const [role, ref] of roles.sort(([left], [right]) => left.localeCompare(right))) await collect(`chapter:${chapterId}:${role}`, ref);
+      }
     }
     const chapters = (root.chapterIndex ?? []).map((row, position) => ({ chapterId: row.chapterId, position, name: row.name,
       start: JSON.stringify(row.start), factions: JSON.stringify(row.factions) }));
@@ -111,7 +131,7 @@ export function createStandaloneService({ distRoot, env }) {
           chapters: JSON.stringify(root.chapters ?? entry.chapters), runtime_sha256: release.runtime.sha256,
           runtime_version: root.version, imported_at: new Date().toISOString() },
         resources, chapters,
-        objects: [{ sha256: release.runtime.sha256, byteLength: release.runtime.byteLength, bytes: runtime }, ...objects],
+        objects: [...objects.values()],
       });
       pack.exec('COMMIT');
     } finally {
