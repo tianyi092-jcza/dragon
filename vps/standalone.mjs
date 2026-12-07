@@ -93,7 +93,7 @@ export function createStandaloneService({ distRoot, env }) {
     const collect = async (role, ref) => {
       const bytes = objects.get(ref.sha256)?.bytes ?? await bucketBytes(ref, 'PACKAGE_UNAVAILABLE');
       objects.set(ref.sha256, { sha256: ref.sha256, byteLength: ref.byteLength, bytes });
-      resources.push({ role, sha256: ref.sha256, byteLength: ref.byteLength, contentType: ref.contentType });
+      resources.push({ role, sha256: ref.sha256, byteLength: ref.byteLength, contentType: ref.contentType ?? 'application/octet-stream' });
     };
     objects.set(release.runtime.sha256, { sha256: release.runtime.sha256, byteLength: release.runtime.byteLength, bytes: runtime });
     if (root.version === 1) {
@@ -106,7 +106,7 @@ export function createStandaloneService({ distRoot, env }) {
         const indexRef = root.indexes[position];
         const indexBytes = await bucketBytes(indexRef, 'PACKAGE_UNAVAILABLE');
         objects.set(indexRef.sha256, { sha256: indexRef.sha256, byteLength: indexRef.byteLength, bytes: indexBytes });
-        resources.push({ role: `index:${chapterId}`, sha256: indexRef.sha256, byteLength: indexRef.byteLength, contentType: indexRef.contentType });
+        resources.push({ role: `index:${chapterId}`, sha256: indexRef.sha256, byteLength: indexRef.byteLength, contentType: indexRef.contentType ?? 'application/json' });
         const child = JSON.parse(new TextDecoder().decode(indexBytes));
         const roles = Object.entries(child.resources ?? {});
         if (child.gameId !== gameId || child.releaseId !== entry.releaseId || child.ordinal !== entry.ordinal || roles.length === 0) {
