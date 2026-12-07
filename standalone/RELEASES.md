@@ -39,6 +39,9 @@
 | zip 解壓實啟 | `tar.exe -x -f releases/wolong-0.1.0.zip` 到全新目錄 | `isPackaged=true`、`programTreeLoaded=true`、`origin=app://wolong`、載入「我的遊戲庫」、consoleErrors 空、exit 0 |
 | zip 內跑遊戲 | 同上，`WOLONG_DATA_DIR` 指向 dev 庫複本 + `WOLONG_SMOKE_GAME` | 標題「臥龍傳」、無 failureCard、consoleErrors 空、exit 0 |
 | 下載到開局 | `node tools/verify-download-run.mjs` | mock 三端點 → 設定伺服器 → 下載 3.8MB 整包 → 匯入（173 資源／19 章）→ 開新局 128 武將／195 據點／16 勢力、consoleErrors 空 |
+| 真實服務端三端點 | `node tools/verify_standalone_endpoints.mjs` | 19 項：engine 摘要＝dist 清單、object 白名單內命中／外 404、package 產包逐 blob 覆驗後可入庫（v1 與 v2 皆走同一支） |
+| 真實伺服器全鏈路 | `node tools/verify-live-server.mjs` | https://dragon.720108.xyz：列目錄→下載 5.67MB 包（1.4／19 章／2335 資源）→入庫→開局裝配（128 武將／195 據點／16 勢力）、consoleErrors 空 |
+| 真實引擎升級 | 同一支（`shell.engine.upgrade`） | 1506 檔 141MB 下載後 installed=`34b9cf27…`、source=server、pending=false |
 | 55A6 時機 | `node tools/verify-shell-rating.mjs` | 真發布資料開新局→存檔（殼 SQLite 後端 `saved: local`）→讀檔；兩次裝配各 123 名活動武將（attr≥0x80、排除 127）載入值＝哨兵重算值，無不符 |
 
 尚未驗證（缺口，不在本輪宣稱之內）：
@@ -48,4 +51,4 @@
 - `tools/verify-shell-rating.mjs` 走的是「本輪新建的存檔」；使用者既有的舊存檔未逐一回歸（同一條 `beginSavedGame` 路徑）。
 - 原生檔案對話框的人工流程（無法自動化點擊）。
 - `.sav` 在殼內（SQLite 後端）的端到端未單獨跑：編解碼有 `tools/verify_game_save_exchange.mjs`，存檔交易有 `tools/verify-saves.mjs`，兩段之間的接線未串起來測。
-- 真實服務端三個端點尚未上線，目前只有 `tools/mock-server.mjs`。
+- 真實服務端已上線（`/play-api/v1/{engine,object,package}`，2026-12-07，鏡像 `dragon-player:standalone-5242fa4`）；本段只驗到「下載→入庫→開局裝配」，未在真機上長時間遊玩。

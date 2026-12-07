@@ -94,6 +94,22 @@ preload 在頁面載入時同步取一份扁平表，引擎在裝配完成後套
 因此**改完武將要重新載入頁面或重啟**才會生效。同一分支把 55A6 評重算的時機擴到讀檔後
 （葉本身 `slot 0..126` 與 `attr>=0x80` 條件不變），屬單機版產品決定。
 
+## 伺服器端點（正式站已上線）
+
+單機版需要的三條路，掛在玩家服務同一個 origin（`vps/standalone.mjs`，nginx 不需另加規則）：
+
+| 端點 | 內容 |
+| --- | --- |
+| `GET /play-api/v1/engine` | `dist/static-release.json` 原始位元組；`x-wolong-engine-digest`＝其 sha256，`x-wolong-published-at`＝發佈檔時間 |
+| `GET /play-api/v1/object?sha256=` | 只放行清單白名單內的引擎檔案，逐位元組驗摘要；白名單外一律 404 |
+| `GET /play-api/v1/package?game=` | 把在架當前發佈現打成 `.wolongpack`（runtime v1 用根 `resources`；v2 逐章讀 `indexes[i]`，role 加章前綴避免撞主鍵），按 (game, release) 快取 |
+
+沒有准入票，但每個位元組都按宣告的 sha256/byteLength 驗過才送出，客戶端再逐 blob 覆驗一次。
+包格式 DDL 在 `reader/wolongpackformat.js`，殼（`store/pack.mjs`）與服務端共用同一份。
+
+驗證：`node tools/verify_standalone_endpoints.mjs`（本機 dev 發佈桶 + 真 player-server，19 項）、
+`node tools/verify-live-server.mjs`（對 https://dragon.720108.xyz 走完下載→入庫→開局裝配）。
+
 ## 我的遊戲庫（殼自己的頁面）
 
 `shell/library.html|js|css` 由 `contentserver` 的 `/shell/` 前綴提供，不進程式樹、不影響 programDigest。
