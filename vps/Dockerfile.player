@@ -7,7 +7,7 @@ COPY reader/ ./reader/
 # reader/runtimecontract.js 直接 import ../web/src/player/runtimecontract.js（同一份
 # 契約兩邊共用），所以玩家映像也要帶這個檔案，否則 ESM 解析在啟動就失敗。
 COPY web/src/player/ ./web/src/player/
-COPY vps/player-server.mjs vps/disk-bucket.mjs ./vps/
+COPY vps/player-server.mjs vps/disk-bucket.mjs vps/standalone.mjs ./vps/
 ENV NODE_ENV=production
 USER node
 EXPOSE 8789

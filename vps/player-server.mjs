@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { extname, join, resolve, sep } from 'node:path';
 import site from '../reader/site.js';
+import { createStandaloneService } from './standalone.mjs';
 import { createDiskBucket } from './disk-bucket.mjs';
 
 const MAX_STATIC = 64 * 1024 * 1024;
@@ -94,7 +95,9 @@ export function createPlayerService({ distRoot, bucketRoot, origin, admissionKey
     PUBLISH_BUCKET: readOnlyBinding(bucket),
     ASSETS: createStaticAssets(distRoot),
   });
-  return Object.freeze({ env, fetch: request => site.fetch(request, env) });
+  // 桌面單機版的三個端點（engine/object/package）掛在同一個 origin，先問它、不是它的路徑再走網頁路由。
+  const standalone = createStandaloneService({ distRoot, env });
+  return Object.freeze({ env, standalone, fetch: async request => (await standalone.fetch(request)) ?? site.fetch(request, env) });
 }
 
 function toResponse(res, response) {

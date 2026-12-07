@@ -6,38 +6,10 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { sha256Of } from './program.mjs';
 import { nowISO } from './db.mjs';
 
-export const PACK_FORMAT = 1;
-const PACK_FILE = 'wolong-pack.db';
+export { PACK_FORMAT } from '../../reader/wolongpackformat.js';
+import { PACK_FORMAT, writePackDatabase } from '../../reader/wolongpackformat.js';
 
-// 包自己的 versions 與主庫無關：是「包格式」版本，不跟隨主庫遷移。
-const poolSchema = `
-  CREATE TABLE pack_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  CREATE TABLE object (
-    sha256 TEXT PRIMARY KEY CHECK (length(sha256) = 64),
-    byte_length INTEGER NOT NULL CHECK (byte_length > 0),
-    bytes BLOB NOT NULL
-  );
-  CREATE TABLE game (
-    game_id TEXT PRIMARY KEY, name TEXT NOT NULL, listed INTEGER NOT NULL, deleted INTEGER NOT NULL,
-    source TEXT NOT NULL, imported_at TEXT NOT NULL
-  );
-  CREATE TABLE release (
-    game_id TEXT NOT NULL, release_id TEXT NOT NULL, ordinal TEXT NOT NULL, revision TEXT NOT NULL,
-    source_digest TEXT NOT NULL, name TEXT NOT NULL, published_at TEXT NOT NULL, chapters TEXT NOT NULL,
-    runtime_sha256 TEXT NOT NULL, runtime_version INTEGER NOT NULL, imported_at TEXT NOT NULL,
-    PRIMARY KEY (game_id, release_id)
-  );
-  CREATE TABLE release_resource (
-    game_id TEXT NOT NULL, release_id TEXT NOT NULL, role TEXT NOT NULL, sha256 TEXT NOT NULL,
-    byte_length INTEGER NOT NULL, content_type TEXT NOT NULL,
-    PRIMARY KEY (game_id, release_id, role)
-  );
-  CREATE TABLE release_chapter (
-    game_id TEXT NOT NULL, release_id TEXT NOT NULL, chapter_id TEXT NOT NULL, position INTEGER NOT NULL,
-    name TEXT NOT NULL, start_json TEXT NOT NULL, factions_json TEXT NOT NULL,
-    PRIMARY KEY (game_id, release_id, chapter_id)
-  );
-`;
+const PACK_FILE = 'wolong-pack.db';
 
 const ordinalKey = ordinal => ordinal.split('.').map(part => Number(part));
 
@@ -79,27 +51,14 @@ export function writePack({ db, gameId, outFile, appVersion, createdAt = nowISO(
   try {
     pack.exec('PRAGMA journal_mode = DELETE');
     pack.exec('BEGIN IMMEDIATE');
-    pack.exec(poolSchema);
-    pack.exec(`PRAGMA user_version = ${PACK_FORMAT}`);
-    const meta = pack.prepare('INSERT INTO pack_meta(key, value) VALUES(?, ?)');
-    meta.run('format', String(PACK_FORMAT));
-    meta.run('gameId', gameId);
-    meta.run('createdAt', createdAt);
-    meta.run('appVersion', appVersion ?? 'unknown');
-    meta.run('releaseId', release.release_id);
-    meta.run('ordinal', release.ordinal);
-    pack.prepare('INSERT INTO game(game_id, name, listed, deleted, source, imported_at) VALUES(?, ?, ?, ?, ?, ?)')
-      .run(game.game_id, game.name, game.listed, game.deleted, game.source, game.imported_at);
-    pack.prepare(`INSERT INTO release(game_id, release_id, ordinal, revision, source_digest, name, published_at, chapters,
-      runtime_sha256, runtime_version, imported_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(release.game_id, release.release_id, release.ordinal, release.revision, release.source_digest, release.name,
-        release.published_at, release.chapters, release.runtime_sha256, release.runtime_version, release.imported_at);
-    const putObject = pack.prepare('INSERT INTO object(sha256, byte_length, bytes) VALUES(?, ?, ?)');
-    for (const row of objects) putObject.run(row.sha256, row.byte_length, row.bytes);
-    const putResource = pack.prepare('INSERT INTO release_resource(game_id, release_id, role, sha256, byte_length, content_type) VALUES(?, ?, ?, ?, ?, ?)');
-    for (const row of resources) putResource.run(gameId, release.release_id, row.role, row.sha256, row.byte_length, row.content_type);
-    const putChapter = pack.prepare('INSERT INTO release_chapter(game_id, release_id, chapter_id, position, name, start_json, factions_json) VALUES(?, ?, ?, ?, ?, ?, ?)');
-    for (const row of chapters) putChapter.run(gameId, release.release_id, row.chapter_id, row.position, row.name, row.start_json, row.factions_json);
+    writePackDatabase(pack, {
+      meta: { gameId, releaseId: release.release_id, ordinal: release.ordinal, createdAt, appVersion },
+      game,
+      release,
+      resources: resources.map(row => ({ role: row.role, sha256: row.sha256, byteLength: row.byte_length, contentType: row.content_type })),
+      chapters: chapters.map(row => ({ chapterId: row.chapter_id, position: row.position, name: row.name, start: row.start_json, factions: row.factions_json })),
+      objects: objects.map(row => ({ sha256: row.sha256, byteLength: row.byte_length, bytes: row.bytes })),
+    });
     pack.exec('COMMIT');
   } catch (error) {
     try { pack.exec('ROLLBACK'); } catch { /* 建包失敗時不必保留半成品 */ }

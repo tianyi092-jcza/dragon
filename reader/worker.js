@@ -266,6 +266,10 @@ async function file(request, url, env) {
   checkRunningState(await snapshot(env), claims.gameId, claims);
   return new Response(bytes, { headers: { ...headers, 'Content-Type': ref.contentType, 'X-Content-SHA256': ref.sha256 } });
 }
+// 桌面單機版（standalone/）要同一份在架視圖：控制根＋目錄指標／凍結投影的解析只寫一份，
+// 不要在 vps/ 再複製一遍。對外行為不變（default export 才是路由）。
+export async function readPublicationSnapshot(env) { return await snapshot(env); }
+
 export default {
   async fetch(request, env) {
     try {
