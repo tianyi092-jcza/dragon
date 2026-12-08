@@ -31,8 +31,9 @@
 #scene-footer p { margin: 0; overflow-wrap: anywhere; }
 #footer-text { white-space: pre-wrap; }
 @media (max-width: 600px) { #scene-footer { padding: 5px 7px; font-size: 12px; line-height: 1.35; } }
-#load-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; width: min(320px, calc(100vw - 48px)); color: #807969; font: 14px/1.6 "Microsoft YaHei", sans-serif; text-align: center; }
-#load-label { margin: 0 0 12px; }
+#load-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; width: max-content; max-width: min(320px, calc(100vw - 48px)); color: #807969; font: 14px/1.6 "Microsoft YaHei", sans-serif; text-align: center; }
+/* 進度條寬度跟著標籤文字走：容器用 max-content，標籤不換行，100% 就等於文字寬。 */
+#load-label { margin: 0 0 12px; white-space: nowrap; }
 dialog.start-loading { margin: auto; padding: 18px 28px; border: 1px solid #aa8752; background: #fffdf6; color: #35332c; text-align: center; cursor: wait; }
 dialog.start-loading::backdrop { background: rgb(20 16 10 / 48%); cursor: wait; }
 dialog.start-loading progress { display: block; width: 100%; margin-top: 12px; accent-color: #4a7828; }

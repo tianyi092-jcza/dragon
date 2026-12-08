@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T06:59:49.727Z",
+  "createdAt": "2026-12-08T07:06:26.781Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "915b6fde8de2e988d1d248f1c077c4a4cb704cc7820990bf037d60ec07da6248",
+  "programDigest": "b7bde59a598aa1e44b9e47101bacccfcdc3809c4475b10f056725c8a9f084bc2",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.4.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503645929,
+  "byteLength": 503646088,
   "files": [
     {
       "path": "LICENSE",
@@ -3672,9 +3672,9 @@
     },
     {
       "path": "program/intro/styles.css",
-      "byteLength": 5723,
-      "md5": "eb2869c749cde1b6b1b0f4329c50bfda",
-      "sha256": "06ef2aee9b0568325735bcaf8d8c6e6d2472ce517ba8e633434f6d53f1c0eb61"
+      "byteLength": 5882,
+      "md5": "55908399df19fec92d0ffa612484dd40",
+      "sha256": "efac27595ba082a5864496dcd7e0fbcad178665eca0b7b491c1c36ee448b1040"
     },
     {
       "path": "program/intro/timeline.js",
@@ -9091,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "04fe05def975f304dbdfeba0579d7fb0",
-      "sha256": "915b6fde8de2e988d1d248f1c077c4a4cb704cc7820990bf037d60ec07da6248"
+      "md5": "21f22e47fcce96d6bde5505de08d5fce",
+      "sha256": "b7bde59a598aa1e44b9e47101bacccfcdc3809c4475b10f056725c8a9f084bc2"
     },
     {
       "path": "program/talk.json",
@@ -9436,11 +9436,5 @@
       "md5": "9f8e10cda285b0b6f34a7f8614ed9cec",
       "sha256": "4562f48c0f0d0e4b1f4284c0325ff1b84b11829e554416debe9eb679bb92c31a"
     }
-  ],
-  "zip": {
-    "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 273694139,
-    "md5": "1ad6a3854a70f22136caa5f05628e2dc",
-    "sha256": "bfe649bea4d62c4a812a7840b38bcf1ad1ffb6d85573898c302419b7ad255f87"
-  }
+  ]
 }
