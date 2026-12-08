@@ -6,6 +6,8 @@
 
 **Web 产品决定（非原版机制；用户在 journal §48 的兼容风险说明后明确批准，实施收据见 [§49](checkpoint-journal.md#49-共享头像文件及资产id数字重编号)）**：新增画像的文件名与资产 ID 一起续编，`p0001..p0471 → 150..620`（新编号＝旧数字部分＋149）。原生 `0..149` 不变；621 张均为原 PNG 字节、128×128，无增图、重采样或上传。`255` 是普通共享资源 ID，不能再拒收或从依赖清单省略。该决定替代下节旧发布门及 Trial 批次8c的资源特判，**不说明 DOS FF 是无图、有效人物或任何原版规则**。
 
+**2026-12-08 追加产品决定（用户批准，非原版机制）**：`150..620` 这批后生成头像的取景与原版差异明显，按「中心 90% 再左右各 10%、下 20%、上 0 → 92×92 放大回 128」重制（一次从原图裁切，不二次重采样）；同时删除空占位 `149.png`。现行库为 **620 张**（`0..620` 去掉 149），`tools/verify_kao_library.mjs` 的固定身份摘要随之更新为 `58207c3a…`。该决定改变画像字节，因而换 `programDigest` 并需重发内容；原生 `0..148` 字节未动，DOS FF 与冻结身份结论不变。
+
 - `web/kao/manifest.js` 按数字 `0..620` 升序，ID、数字文件名、SHA 和长度一对一；`tools/build_kao_manifest.mjs --check` 只比较，`verify_kao_library.mjs` 双向核磁盘、连续编号与固定重编号摘要。画像字节未变，引用身份（ID＋SHA／URL）改变，不能把它当纯显示排序。
 - `server/portraits.js::collectPortraitIds` 仍同时收集原 `portrait` 与可选 `portraitKey`，包括255；`GamePortraits.forPublish` 查真实清单、按ID去重并保留255。错误类型、负值、负零和不存在的 ID 仍拒绝；不存在的621不是新图，也没有缺图兜底。`PublishedPacks.#freezePortraits` 沿共同入口冻结精确SHA，prepare不是公开提交证明。
 - `generaldefinitions.js::syncChapterSlot` 显式写 `portraitKey`。共享 ID 与原生byte分开：0..255可进入既有byte；大于255依靠已有覆盖绑定，已有槽保留原byte，新槽沿既有空槽0，不截断／取模。`buildPortraitOverrides`／`bindPortraitOverrides`→`portraitURL` 消费共享覆盖，JSON往返保该键；不改变其它字段的FF、字宽或规则。

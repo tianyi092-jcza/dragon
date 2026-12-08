@@ -61,7 +61,7 @@ try {
     const path = key.slice(packaged.prefix.length); assert.match(path, /^kao\/p?[0-9]{1,6}\.png$/);
     await bucket.put(path, row.bytes, { httpMetadata: { contentType: 'image/png' } });
   }
-  assert.equal(packaged.objects.size, 621);
+  assert.equal(packaged.objects.size, 620);
   let directories = 0;
   const r2 = {
     async get(key, { maxBytes }) {

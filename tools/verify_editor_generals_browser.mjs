@@ -287,7 +287,7 @@ try {
   assert.equal(await page.locator('#generals-album-grid img').count(), 25, 'scrolling never appends another page');
   assert.equal(imageRequests.has('25'), false);
   await jump('generals-album-pagination', 25);
-  assert.equal(await page.locator('#generals-album-grid img').count(), 21, '621 portraits: last page contains 21');
+  assert.equal(await page.locator('#generals-album-grid img').count(), 20, '620 portraits: last page contains 20');
   await page.locator('[data-portrait-id="620"] button').click();
   await page.waitForFunction(() => document.querySelector('[data-portrait-id="620"] img')?.naturalWidth === 128);
   assert.ok(imageRequests.has('620'), 'visiting the final page loads the actual final portrait');

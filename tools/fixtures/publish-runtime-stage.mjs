@@ -54,7 +54,7 @@ export function makePublishRuntimeStage({ root, includePlayerModules = false }) 
     if (/^kao\/p?[0-9]{1,6}\.png$/.test(relative)) objects.set(prefix + relative, { bytes, headers: { 'content-type': 'image/png' } });
     return { path: relative, byteLength: bytes.length, sha256: sha(bytes) };
   });
-  assert.equal(objects.size, 621);
+  assert.equal(objects.size, 620);
   for (const path of ['tools/prepare_deploy.mjs', 'vps/static-release.mjs', 'reader/staticreleaseformat.js']) {
     const target = join(root, path); mkdirSync(dirname(target), { recursive: true }); copyFileSync(path, target);
     assert.deepEqual(readFileSync(target), readFileSync(path));

@@ -11,14 +11,15 @@ import { KAO_MANIFEST } from "../web/kao/manifest.js";
 
 const dir = fileURLToPath(new URL("../web/kao/", import.meta.url));
 const files = readdirSync(dir).filter((f) => f.endsWith(".png")).sort();
-assert.equal(files.length, 621, "library size");
+assert.equal(files.length, 620, "library size");
 const numeric = files.filter((f) => /^\d+\.png$/.test(f)).map((f) => Number(f.slice(0, -4))).sort((a, b) => a - b);
-assert.deepEqual(numeric, Array.from({ length: 621 }, (_, i) => i), "shared resources 0..620 contiguous");
+assert.deepEqual(numeric, Array.from({ length: 621 }, (_, i) => i).filter(id => id !== 149), "shared resources 0..620 minus retired 149");
 assert.equal(numeric.length, files.length, "numeric namespace only");
 assert.deepEqual(KAO_MANIFEST.map(entry => entry.id), numeric.map(String), "manifest uses numeric order");
-// Approved renumbering baseline: every old image retains its exact bytes and length.
+// Approved renumbering baseline: 原版 0..148 保留原始位元組；150..620 於 2026-12-08 按用戶決定重構
+// （中心 90% 後再左右各 10%、下 20%、上 0 → 92×92 放大回 128），簽名隨之更新。
 const signature = createHash('sha256').update(KAO_MANIFEST.map(entry => `${entry.id}:${entry.sha256}:${entry.bytes}\n`).join('')).digest('hex');
-assert.equal(signature, 'ea10c7c099196bbfdc5452d6841b09c58b030723010972184af66af12e7408ae', 'renumbered resource identity baseline');
+assert.equal(signature, '58207c3a4e4ec107f1c71c4ad2816d7f97ccc452e890b2ca0f0303af7b660138', 'renumbered resource identity baseline');
 let bytes = 0;
 const seen = new Set();
 for (const f of files) {

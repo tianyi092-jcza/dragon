@@ -154,7 +154,7 @@ try {
     await page.locator('#generals-refresh').click(); await idle();
     await page.locator('#portrait-list').click(); await idle();
     assert.equal(await page.locator('#definition-portrait option').count(), 622);
-    assert.equal(await page.locator('#portrait-pick option').count(), 621);
+    assert.equal(await page.locator('#portrait-pick option').count(), 620);
     const dimensions = [];
     for (const assetId of ['0', '150']) {
       const row = KAO_MANIFEST.find(entry => entry.id === assetId), bytes = readFileSync(join('web/kao', row.file));
@@ -1377,7 +1377,7 @@ try {
   await page.locator('#definition-name').fill('<img>'); await page.locator('#definition-hao').fill('字');
   const portraitsResponse = page.waitForResponse(response => new URL(response.url()).pathname === `/api/games/${gameId}/portraits`);
   await page.locator('#definition-portraits').click(); const portraitResponse = await portraitsResponse; assert.equal(portraitResponse.status(), 200);
-  const portraitRows = (await portraitResponse.json()).portraits; assert.equal(portraitRows.length, 621); const chosenPortrait = portraitRows.find(row => row.assetId === '1'); assert.ok(chosenPortrait); await idle();
+  const portraitRows = (await portraitResponse.json()).portraits; assert.equal(portraitRows.length, 620); const chosenPortrait = portraitRows.find(row => row.assetId === '1'); assert.ok(chosenPortrait); await idle();
   await page.locator('#definition-portrait').selectOption('1');
   const definitionURL = `${origin}/api/games/${gameId}/draft/save`; let definitionCommit;
   await page.route(definitionURL, async route => { const reply = await route.fetch({ timeout: 240000 }); assert.equal(reply.status(), 200); definitionCommit = await reply.json(); await route.abort(); });
@@ -1513,7 +1513,7 @@ try {
   const inheritedPortrait = await exact('21'); assert.deepEqual(inheritedPortrait.chapterPeople[0].people[0].overrides, { name: '章é' });
   assert.equal(inheritedPortrait.chapterPeople[0].people[0].included, false); assert.deepEqual(inheritedPortrait.generalDefinitions, eleventh.generalDefinitions);
   assert.deepEqual((await exact('18')).chapterPeople[0].people[0].overrides, { name: '章é' }); assert.equal(peopleWrites.length, 13);
-  checks.push('chapter portrait picker loads621 shared entries; cancellation resets picker without POST, selected ID/SHA saves19, explicit null20 differs from inherited21; name override, inactive status, base and old18 remain unchanged');
+  checks.push('chapter portrait picker loads620 shared entries; cancellation resets picker without POST, selected ID/SHA saves19, explicit null20 differs from inherited21; name override, inactive status, base and old18 remain unchanged');
   // Copy and delete through the actual chapter panel; never synthesize success.
   // Resolve any retained-input leave confirmation explicitly, not by the
   // browser driver's default auto-dismiss of an unhandled native dialog.
