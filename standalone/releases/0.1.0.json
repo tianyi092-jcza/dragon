@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T08:20:00.060Z",
+  "createdAt": "2026-12-08T09:24:42.768Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "c00342cdff31fe71045e2204cb4106866dc4b5b07dc67a1ec0b6f343406e0acd",
+  "programDigest": "23db0e06fe4086ee3f02e007a9abf6f5b5f934b038adf61830c4f3d3684d08a9",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.4.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503658525,
+  "byteLength": 503626135,
   "files": [
     {
       "path": "LICENSE",
@@ -480,9 +480,9 @@
     },
     {
       "path": "program/battle_talk.json",
-      "byteLength": 35253,
-      "md5": "a916bfc2c18a879c2ce8444ae35b0242",
-      "sha256": "a65b1411b11e7603c216b0887759df9e6b9db631850922ca244fbc3733ec025e"
+      "byteLength": 35252,
+      "md5": "e72aa357864843622a209f0620577b97",
+      "sha256": "12a504ec74809dd62a3ce61e218543a25c89f11f0e66afccd13afab7672cc91e"
     },
     {
       "path": "program/content/builtin/compiled/map-2-28805fc52a1c79910a949fb32b242323777c1741245724b8c346fd8e7a567bfe/map_atlas_autumn.png",
@@ -654,9 +654,9 @@
     },
     {
       "path": "program/font/OFL-Oswald.txt",
-      "byteLength": 4482,
-      "md5": "dbf8c8d4fab8a2148c4ed3b4da4b6980",
-      "sha256": "6da1247234a9a3869a943efeb3ab42dd9fc3fb21402d8bcbc3001831083af830"
+      "byteLength": 4389,
+      "md5": "fffc22eeef8fd98d6724c050fb691e2b",
+      "sha256": "0b2472b17e950b9967818f169f2618b091c0c259d250d2dd8208961c7f5700e1"
     },
     {
       "path": "program/font/Oswald-Light.woff2",
@@ -1002,9 +1002,9 @@
     },
     {
       "path": "program/grf/march_markers/manifest.json",
-      "byteLength": 113,
-      "md5": "a10c216897713da8c8cf3e4335b65e72",
-      "sha256": "194ee23ba19773f54c2618af216652fd7398138b713cba5f3f885c5e1fc02d18"
+      "byteLength": 108,
+      "md5": "7eb899ee98da27b04eb4eda15f2d6499",
+      "sha256": "319aefc1c4fa40dc69ac27e9a0b509c4bccf9d9dd97c60c86cd9f1f5ca1892ec"
     },
     {
       "path": "program/grf/march_markers/style_00_frame_0.png",
@@ -1794,9 +1794,9 @@
     },
     {
       "path": "program/grf/music/playback.json",
-      "byteLength": 1646,
-      "md5": "00f640fd1cc8b0ee0ff39017c9a89437",
-      "sha256": "5ccc5c2aacec733af76edda28925872809ebf6c776748d3aa232744e60b13fa2"
+      "byteLength": 1576,
+      "md5": "bf2909052dd1b6816ab1b9343a2b20c4",
+      "sha256": "a13def8f0fa9fa74b9c997c975e6e1e4fdec54989c28267f636fedf2e57176d5"
     },
     {
       "path": "program/grf/open_s1.png",
@@ -3666,9 +3666,9 @@
     },
     {
       "path": "program/intro/scene.html",
-      "byteLength": 2043,
-      "md5": "4391c846ccf3daad4ddf610227165bf6",
-      "sha256": "563f54116aec50b6038c7f5b44a2217faa3231c2069234cd4d55ffa6fa862fe6"
+      "byteLength": 2013,
+      "md5": "fb00925218be5b822461d75c3f91125f",
+      "sha256": "a6e781937102b85f67602431a96435a7c70de62da693fb6d4a72514411b9eb7a"
     },
     {
       "path": "program/intro/styles.css",
@@ -7488,9 +7488,9 @@
     },
     {
       "path": "program/road_graph.json",
-      "byteLength": 569795,
-      "md5": "a496d7a4ff6a216fd7d6f708fbf37d6f",
-      "sha256": "3c9a7a3c3785da671431f9be4bc699b1d5c0f011620574fef2913ea3f32b9e40"
+      "byteLength": 536488,
+      "md5": "9bd0907e37f6eb09b8986769dfe6ce79",
+      "sha256": "61c2bafb07c9150ed7d53e993da264ea830f08b366a4a3976da6c1156a4484b8"
     },
     {
       "path": "program/road_offset.json",
@@ -7614,9 +7614,9 @@
     },
     {
       "path": "program/src/content/authoring/gamesource.js",
-      "byteLength": 109173,
-      "md5": "9d6f223af8359335e4c933cec37fbfb2",
-      "sha256": "360bc51b889c962d7fd52bb7302ad69684b48761e0a399aa34f91fbcb186e8e9"
+      "byteLength": 110289,
+      "md5": "24db35b7c0333794fd5e65c8850cb526",
+      "sha256": "8c62f39c2e684cccf5c653303f52d79b9869789ca0b9549919bbe75bb383544f"
     },
     {
       "path": "program/src/content/authoring/generaldefinitions.js",
@@ -9091,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "201020a4862f6b29644e5df5a8b55513",
-      "sha256": "c00342cdff31fe71045e2204cb4106866dc4b5b07dc67a1ec0b6f343406e0acd"
+      "md5": "c33e9747e030f6b6446fe69b7c23ee37",
+      "sha256": "23db0e06fe4086ee3f02e007a9abf6f5b5f934b038adf61830c4f3d3684d08a9"
     },
     {
       "path": "program/talk.json",
@@ -9439,8 +9439,8 @@
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 273698453,
-    "md5": "2ed13e87a85c503798464dd4a8120cfd",
-    "sha256": "2059909c7b70e3b6d2e4606c0fc269d68374bab9a586536038dba7cceb4c5ab8"
+    "byteLength": 273698134,
+    "md5": "1bfc41c982d40bfa93cd5cd416619a16",
+    "sha256": "dec6b7a3a6945506f537155d871c7440ee7ec3c7db8f4c2bc48263ba9edacc7b"
   }
 }

@@ -1,6 +1,6 @@
 # P1 交接：发布路径回填武将「字」（zi）
 
-状态：**代码已闭环（写入路径＋发布回填＋单测），本地构建链已重建；内容未重发、未部署。**
+状态：**已闭环并上线（2026-12-08 UTC）。** 写入路径＋发布回填＋单测均绿；程序已部署（`a3775d0`、static `23db0e06…`、编辑器镜像 `water-a3775d0`）；**内容未重发**（无「字」数据，见下）。
 
 ## 背景事实（2026-12-08 只读核查，VPS `data/editor.sqlite`）
 
@@ -53,15 +53,9 @@
 
 ## 待做（需用户批准）
 
-6. `standalone/tools/build_standalone_release.mjs --with-packs --zip` 故意**未跑**：它会写
-   `standalone/releases/0.1.0.json` 并声称一个尚未部署的 `programDigest`，且 `--with-packs`
-   会打进当前（`zi` 仍为空）的 `.wolongpack`。等「填字 → 重发内容 → 重导 pack」一起做，避免二次 480 MiB/261 MB 构建。
-7. 部署：静态 digest + `publication.env`（三个 `STATIC_*`）+ nginx 唯一 digest 块 + `rsync -a --delete`
-   覆盖 `/srv/dragon/dist`（**不要 `rm -rf` 目录**，会破坏 bind mount）+ 编辑器镜像
-   `dragon-editor-publication:water-<sha>`；`server/public/trialweb.txt` 变动会让编辑器
-   `INSTALLED_PROGRAM_INVALID`，必须一起重建（本次已重建）。
-8. **发布《臥龍傳·重構》前必须再向用户确认一次**：会产生新 releaseId，线上玩家现有存档全部失效，
-   版本号前进（1.4 → 1.5）。按上面「关键发现」，建议先补字再发。
+6. ~~`standalone/tools/build_standalone_release.mjs --with-packs --zip`~~ 已做：先用 VPS 产出的 dist 覆盖本机 `dist/`（见环境坑第 3 条），再打包；`standalone/releases/0.1.0.json` 的 `programDigest` 为 `23db0e06…`（＝线上），1564 档／480.3 MiB、zip 261 MiB、随包《臥龍傳·重構 1.4》。
+7. ~~部署~~ 已做：`publication.env` 三处 pin（`23db0e06…`／`30d71545…`／同 digest 前缀）、nginx 唯一 digest 块指向 `/srv/dragon/dist/`、`rsync -a --delete` 覆盖 1479 档、编辑器镜像 `dragon-editor-publication:water-a3775d0` 重建并 `--force-recreate editor`。镜像内 `verifyInstalledProgram` 对 `30d71545…` 通过；registry `generation 5` 与账本一致；`control/programs/23db0e06….json` 已登记。回滚点见 journal。
+8. **发布《臥龍傳·重構》前必须再向用户确认一次**：会产生新 releaseId，线上玩家现有存档全部失效，版本号前进（1.4 → 1.5）。按上面「关键发现」，建议先补字再发。
 
 ## 环境坑（务必遵守）
 
@@ -70,3 +64,4 @@
   Linux checkout 字节不同 → 编辑器 `INSTALLED_PROGRAM_INVALID`（现象：bundle 与 dist 逐档 sha 全一致却报错）。
   本次改 `gamesource.js`／`server/playpacks.js` 用脚本写 `\r\n`，改后核 `lone lf = 0`。
 - `/srv/dragon/dist` 是容器 bind mount 源：用 `rsync -a --delete` 覆盖内容，**不要**删除目录后重建。
+- 本机 `node tools/prepare_deploy.mjs` 的 inventory digest **不等于**线上：本机 `core.autocrlf=true` 会给 7 个未声明 `eol` 的文字档补 CRLF（`battle_talk.json`、`road_graph.json`、`intro/scene.html`、`grf/music/playback.json`、`grf/march_markers/manifest.json`、`font/OFL-Oswald.txt`、`static-release.json`），`sourceTreeDigest` 却相同。要出与线上一致的 `programDigest`（单机包用），先在 VPS `sh vps/manual-static-build.sh` 构建，再 `tar` 拉回覆盖本机 `dist/`。

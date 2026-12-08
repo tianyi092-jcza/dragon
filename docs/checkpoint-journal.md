@@ -2,15 +2,16 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
-## 待上線：發佈路徑回填武將「字」（2026-12-09）
+## 最後一次上線：P1 發佈路徑回填武將「字」（2026-12-08 晚 UTC）
 
-**範圍：** 只改發布編譯與其單測；未部署、未重發內容。交接細節見[p1-zi-handoff](p1-zi-handoff.md)。
+**交付：** 程式 `a3775d0`。玩家靜態換到 `23db0e06…`（`STATIC_RELEASE_SHA256`＝前綴同 digest），`STATIC_SOURCE_SHA256=30d71545…`（因 `gamesource.js` 改動），nginx 唯一 digest 塊改指向 `/srv/dragon/dist/`，`rsync -a --delete` 覆蓋 1479 檔；編輯器重建為 `dragon-editor-publication:water-a3775d0`（`server/public/trialweb.txt` 同步重建，`f131b89c…`），`EDITOR_DEPLOYMENT_ID` 換 tag 後 `compose up -d --force-recreate editor`。玩家容器不需重建（`/srv/dragon/dist` 唯讀 bind mount）。
 
-- `web/src/content/authoring/gamesource.js` 新增 `attachGeneralZi(states, generals)`（純函式，槽位自帶 `zi` 不覆蓋），`server/playpacks.js` 的 `PublishedPacks.prepare()` 在 `JSON.stringify` 前呼叫；三條入口（正式發佈／章節候選／預覽）都經此點。只改發布快照，不動生產庫原始 JSON。
-- 新測 `tools/verify_general_zi_publish.mjs`（3 項）綠；`verify_city_region_card`、`verify_publish_triplets`、`verify_chapter_world_packs 8c05e6a0-…` 綠。
-- 重建：`trialweb.txt`（300 檔 `f131b89c…`，trialapp/playapp 未變）、`dist`（`static-release` `2577cd7a…`、source tree `30d71545…`、1479 檔）、`standalone/data/wolong.db`（program digest 同 `2577cd7a…`）。
-- **未跑：** `build_standalone_release --with-packs --zip`（會寫入未部署的 `programDigest` 並打包舊 pack）、部署、內容重發。
-- **證據：** 本地開發庫該遊戲 19 章／2432 槽 `zi` = 0；466 條定義全部 `zi: ""`（欄位存在但無值），回填 0 條 → 現在重發只會讓線上存檔全失效而字仍為空。需先由作者填字再發；生產庫未複核。
+- **機制：** `PublishedPacks.prepare` 序列化前調 `attachGeneralZi`，定義層 `game.generals[id].zi` 落發布快照槽位（槽位自帶值優先）；只改快照，不動生產庫原始 JSON。詳見[p1-zi-handoff](p1-zi-handoff.md)。
+- **驗證：** 鏡像內 `verifyInstalledProgram` 對 `30d71545…` OK；`https://dragon.720108.xyz/static-release.json` 與 digest 路徑 sha 均 `23db0e06…`；registry `generation 5` ＝ `control/current.json` ＝ 帳本 `5/5/null`；`control/programs/23db0e06….json` 與 `artifacts/programs/23db0e06…` 已登記；`published_games` ordinal 仍 `1.4`；容器日誌只有 `started`／`distribution-idle`（另有兩條 `ORIGIN_REJECTED`＝Host 不符的外部探測）。
+- **坑：** 本機 `prepare_deploy` 的 inventory digest 與 VPS `manual-static-build.sh` **不同**（`autocrlf=true` 給 7 個未宣告 eol 的文字檔補 CRLF：`battle_talk.json`、`road_graph.json`、`intro/scene.html`、`grf/music/playback.json`、`grf/march_markers/manifest.json`、`font/OFL-Oswald.txt` 等）；`sourceTreeDigest` 相同。單機包因此必須用 VPS 產的 dist（本次 tar 拉回本機覆蓋 `dist/` 後再打包），否則 `programDigest` 對不上線上。
+- **單機版：** `standalone/releases/0.1.0.json` 重建（`programDigest 23db0e06…`、1564 檔／480.3 MiB、zip 261 MiB、隨包《臥龍傳·重構 1.4》）。
+- **回滾：** `publication.env.bak-20261208T091641Z`、`dragon-editor.conf.bak-20261208T091641Z`、`.env.bak-20261208T091641Z`；舊鏡像 `dragon-editor-publication:water-2518daa`，舊 digest `c00342cd…`（`/srv/dragon/build/static-a3775d0` 是本次建置目錄）。
+- **未做：** 內容未重發（本地開發庫該遊戲 19 章／2432 槽 `zi`=0、466 條定義全 `zi:""`，重發只會讓線上存檔失效而字仍空）；須先由作者填字。
 
 ## 最後一次上線：開場跳過與第二次啟動加速（2026-12-08 晚）
 
