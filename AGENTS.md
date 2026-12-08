@@ -5,9 +5,10 @@
 ## 1. 專案邊界與目前主線
 
 - 不用模擬器重寫 1995 DOS《臥龍傳》。玩家、Trial 引擎及共用編輯／編譯核心用原生 ES Modules＋Canvas 2D，無框架、無建置或 npm 執行依賴。只有 `editor-ui/` 用 Vue 3＋Element Plus＋Vite，由同源服務提供預建資源；Vue 只接顯示資料與動作，不持有憑據、源物件或遊戲狀態。Trial 引擎保留，Trial HTTP 服務已退役。
-- **正式內容**：《臥龍傳·重構》1.3 使用獨立章世界（19 章）。程式部署、內容發布與真實資料遷移分開；程式版本（`VERSION`）、規則基線 `web-0.1.1`、內容版 `1.n`、內容摘要與程式歸檔身份不能互代。
+- **正式內容**：《臥龍傳·重構》1.6 使用獨立章世界（19 章）。程式部署、內容發布與真實資料遷移分開；程式版本（`VERSION`）、規則基線 `web-0.1.1`、內容版 `1.n`、內容摘要與程式歸檔身份不能互代。重發內容會換 `releaseId` 並使線上存檔失效，須先取得用戶確認。
 - **現行玩家與編輯器主線**：玩家只從 reader 開啟已發布且在架的遊戲；目錄空白、載入中或失敗都不回退內置劇本。編輯器保留普通新建，取消「完整複製內置遊戲」與「從內置遊戲覆蓋武將庫」。不刪已有副本、存檔或正式包；舊季圖 URL 是共享資源，不是遊戲入口。
 - 每款遊戲一套可編輯 copy、一個 publish 槽、一份 formal 快照。`chapter-world-1` 分開系統模板、遊戲公共世界與章世界：新遊戲取已保存的模板，新章取已保存的公共世界，複製章取來源章。只複製初值，不持續同步。武將主檔由遊戲共享。
+- **單機版（`standalone/`）**：Electron 綠色解壓包，只帶桌面殼依賴，不進網頁版或 Trial 引擎。解壓根 `wolong.exe` ＋ `program/`（引擎樹）＋ 隨包 `*.wolongpack`；首次啟動把包匯入 `data/wolong.db`，之後離線可玩，不寫 AppData。發佈走 GitHub Release `standalone-0.1.0`（zip 本體不入庫，清單 `standalone/releases/<ver>.json` 入庫）。
 
 ## 2. 架構與資料歸屬
 
@@ -20,6 +21,7 @@
 | 規則／表現 | `web/src/game/{navigation,battle}/` 與戰略調度持有路線、RNG 與規則狀態，`ui/`、`render/` 不推進它們。原域 384×256、192 據點、128 軍團槽、22 正常勢力、24×24 外交矩陣；擴圖不放寬保留槽或 byte。戰略事件 `epoch*64+slot` 不雙派；`playerOpening` 只在 fresh 安裝。見[調度合同](docs/d2-event-scheduler-plan.md)、[行軍](docs/re-notes-march-pathfinding.md)、[戰術生命週期](docs/re-notes-tactical-lifecycle.md)及相關 SKILL 原證。 |
 | 地圖工作台 | `editor-ui/src/{BaseMapPanel.vue,mapcanvas.js,basemap.js}` 展示；`web/src/editor/` 預演；`server/{mapworkspace,copyprofile,systembasemapstore}.js` 依同一命令重算，不信任前端平面。模板、公共圖、章圖各自授權及保存；系統模板限管理員。 |
 | 編輯／發布 | `server/editorapp.js` 管 HTTP；`templateresources.js` 讀私有地圖與空白遊戲初值；`gamecopy.js`、`chapterworldsource.js` 管可編輯資料與世界引用；`chapterworldcandidate.js`、`chapterpackrows.js` 按同一 copy 摘要逐章編譯。`vps/` 管 SQLite、私有桶及分發桶，reader 不從私有草稿兜底。 |
+| 單機版殼 | `standalone/main.js` 只做視窗、`app://wolong` 協定與接線；`contentserver.mjs` 在進程內回應 `/play-api/v1/*`（**不開監聽埠**），`store/` 管 SQLite 內容與存檔，`net/packageclient.mjs` 管外部伺服器下載。安全邊界：`nodeIntegration:false`＋`contextIsolation:true`＋preload 白名單、`will-navigate` 只放行 `app://wolong/*`、橋入口在主進程邊界用 `isGameId` 複驗、下載後複查同 origin、HTML 響應帶 CSP。單機包的唯一合法來源是生產 `GET /play-api/v1/package?game=<gameId>`（服務端按在架 release 現打並逐 blob 校驗）。 |
 
 **內容合同**
 
@@ -45,6 +47,9 @@
 - 盤點磁碟時區分玩家包、正式內容、建置目錄、鏡像層及備份；硬連結與共享層不能重複計算。清理前逐項核對現役服務、回退目的版本、nginx 別名與掛載；以清理前後根分區可用量計算實際收益。歷史收據不代表某個鏡像或目錄仍在，也不是再次清理的授權。
 - 檔案 `600` 權限會讓容器（`USER node`）EACCES 而整站 502：主機 `core.fileMode=false` 不會自動修 checkout 權限，映像已在 `vps/Dockerfile.publication` 加 `chmod -R a+rX /app`；排查先看主機檔案權限，不要先懷疑 COPY 漏檔。
 - `EDITOR_SINGLE_USER=1` 只免除新會話期限，不免登出、撤銷、權限與 CSRF。提交、推送、部署、真實資料遷移各別授權；Git 遠端 `github`，當次操作當次核對，不覆蓋其他會話改動。
+- 本機 `node tools/prepare_deploy.mjs` 的 inventory digest **不等於** VPS `vps/manual-static-build.sh`（本機 `core.autocrlf=true` 會給未宣告 `eol` 的文字檔補 CRLF，`sourceTreeDigest` 卻相同）。要與線上一致的 `programDigest`（單機包用）必須先取 VPS 產的 dist 覆蓋本機 `dist/`。
+- 單機包不要走 `standalone/tools/seed-dev.mjs`：它只吃單 `runtime-*.json` 的 v1 發佈目錄，章節世界一個 release 目錄有 20 個 `runtime-*.json`。改從生產 `/play-api/v1/package` 取包。
+- 殼的頁面 CSP 收緊時 `connect-src` 必須含 `blob:`（章節資源由 `playerpack` 建成 blob URL 再由引擎 `fetch`），否則單機版「選章節→確定軍師→載入遊戲」報 `Failed to fetch`。改 CSP 後要跑「進遊戲」這條最長路徑，不能只看首頁與 registry。
 
 ## 5. 常用命令與分級驗證
 
@@ -69,6 +74,11 @@ node tools/verify_player_restore_browser.mjs
 # 實際本地發布樣本（指定遊戲、隔離玩家存檔）
 node tools/prepare_deploy.mjs
 node tools/verify_dev_formal_site.mjs <本地發布遊戲UUID>
+# 單機版：構建（殼改動必重打；programDigest 不變時只換 resources/app）與發佈
+node standalone/tools/build_standalone_release.mjs --with-packs --zip
+gh release upload standalone-0.1.0 standalone/releases/wolong-0.1.0.zip --clobber
 ```
+
+生產發佈內容的鏈路（章節世界）：`POST /api/games/:id/copy/validate` → `copy/submission {ticket,description}` → `copy/approve`（需 admin）。所有 POST 要 `X-CSRF-Token`＝登入返回的 csrf、唯一 `Idempotency-Key`；請求必須帶 `Host: dragon-editor.720108.xyz`，用 `node:http` 顯式設定（`fetch`／undici 會丟 Host → `ORIGIN_REJECTED`）。`EDITOR_DEFAULT_PASSWORD` 只供首次初始化，登入要用用戶當前密碼。
 
 玩家命令／消息回歸見 `tools/verify_player_formation_commit.mjs`、`tools/verify_strategic_message_fifo.mjs`；地圖與章節按[地圖審計](docs/system-base-map-completion-audit.md)、[章節審計](docs/chapter-workbench-audit.md)及擴縮驗收選測。規則、RNG、時序與存檔改動跑對應完整路徑；區分夾具、實際後端和生產。支持的檔案先做路徑 LSP，再跑 `lens_diagnostics mode=all`；缺工具或覆蓋不足如實記錄。依賴與 override 見[LSP 說明](editor-ui/lsp/README.md)。純文件只核事實、連結、相容錨點與 `git diff --check`。
