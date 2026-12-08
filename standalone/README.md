@@ -185,6 +185,12 @@ webserver／`editor-ui/`／`server/` 本來就不進包。
 preload 需要 `require('./savesadapter.cjs')`，因此 `sandbox: false`（`nodeIntegration` 仍關、
 `contextIsolation` 仍開，只暴露存檔橋）。
 
+## 殼內列表驗證
+
+`node tools/verify-library-ui.mjs`：複製 dev 庫到臨時目錄並偽造成「本機 1.3、伺服器 1.4」，
+在殼裡真實走完兩條流程——升級（確認文案 → 進度條 → 成功提示 → 自動關窗 → 列表版本刷新）
+與刪除（確認 → 列回到「未安裝／下載」→ 資料庫 game=0）。跑完刪掉臨時庫，不碰使用者資料。
+
 ## 殼內規則接線驗證
 
 `node tools/verify-shell-rating.mjs`：用 dev 庫複本在殼裡開新局 → 存檔（走 SQLite 存檔橋）→ 讀檔，
