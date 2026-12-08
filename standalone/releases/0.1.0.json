@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T07:06:26.781Z",
+  "createdAt": "2026-12-08T07:20:56.329Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "b7bde59a598aa1e44b9e47101bacccfcdc3809c4475b10f056725c8a9f084bc2",
+  "programDigest": "b093cb50494a67bfe604095c274cbcb4e76b20c8e6dbd4ee307ec378bc81d551",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.4.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503646088,
+  "byteLength": 503646384,
   "files": [
     {
       "path": "LICENSE",
@@ -8676,9 +8676,9 @@
     },
     {
       "path": "program/src/player/playercatalog.js",
-      "byteLength": 15416,
-      "md5": "e0af0e6d53b9c639b0347cabaa4c732b",
-      "sha256": "26c41975510c10d525888461df3901ae38b41ce1bd763b5e6d65ff580863a5ee"
+      "byteLength": 15712,
+      "md5": "29378cac7149ba23063834d0a67e6ea6",
+      "sha256": "a3e564006d0250ee95f340c563816c169a0c0e929d620c580ae17ba2cea7f1cb"
     },
     {
       "path": "program/src/player/playerchapters.js",
@@ -9091,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "21f22e47fcce96d6bde5505de08d5fce",
-      "sha256": "b7bde59a598aa1e44b9e47101bacccfcdc3809c4475b10f056725c8a9f084bc2"
+      "md5": "3f8eb5aa50e172ae1264bfa75db5f716",
+      "sha256": "b093cb50494a67bfe604095c274cbcb4e76b20c8e6dbd4ee307ec378bc81d551"
     },
     {
       "path": "program/talk.json",
@@ -9436,5 +9436,11 @@
       "md5": "9f8e10cda285b0b6f34a7f8614ed9cec",
       "sha256": "4562f48c0f0d0e4b1f4284c0325ff1b84b11829e554416debe9eb679bb92c31a"
     }
-  ]
+  ],
+  "zip": {
+    "path": "releases/wolong-0.1.0-gear.zip",
+    "byteLength": 273710104,
+    "md5": "4b453c1fe037db23771258a61bef88ec",
+    "sha256": "9b8412722e6ee1a377cf01c8a513650b133d2d29c0c8d49fc6f4d005ce6ab767"
+  }
 }
