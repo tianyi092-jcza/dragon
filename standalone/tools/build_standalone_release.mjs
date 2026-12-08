@@ -75,7 +75,11 @@ if (withPacks) {
   for (const name of packs) cpSync(join(packsDir, name), join(stage, name));
 }
 
-// 1b) 共用模組：殼直接 import 倉庫裡的 reader/ 與 web/src/player/runtimecontract.js，
+// 1b) 使用說明：放根目錄，解壓後直接看得到。
+const usage = join(ROOT, '使用说明.txt');
+if (existsSync(usage)) cpSync(usage, join(stage, '使用说明.txt'));
+
+// 1c) 共用模組：殼直接 import 倉庫裡的 reader/ 與 web/src/player/runtimecontract.js，
 // 因此發佈包要保留同樣的相對深度（app/ 的上一層），否則 ../reader/... 會找不到。
 cpSync(join(REPO, 'reader'), join(stage, 'resources', 'reader'), { recursive: true });
 mkdirSync(join(stage, 'resources', 'web', 'src', 'player'), { recursive: true });
@@ -187,14 +191,24 @@ writeFileSync(manifestFile, JSON.stringify(release, null, 2) + '\n');
 if (makeZip) {
   const zipPath = join(ROOT, 'releases', `${stageName}.zip`);
   const { spawnSync } = await import('node:child_process');
-  // tar.exe（Win10 1803+ 自帶的 bsdtar）產 zip 比 Compress-Archive 快一個量級；後者留作退路。
-  let result = spawnSync('tar.exe', ['-a', '-c', '-f', zipPath, '-C', join(ROOT, 'build'), stageName], { stdio: 'inherit' });
+  // 非 ASCII 檔名必須用能寫 UTF-8 的寫手：Windows 的 tar.exe 會用 ANSI 碼頁寫名字卻置 UTF-8 標誌，
+  // 解壓到別的機器就是亂碼。優先 Python zipfile，沒有 Python 才退回 tar.exe／Compress-Archive。
+  const zipWriter = join(ROOT, 'tools', 'make_zip.py');
+  let result = { status: 1 };
+  for (const python of ['python', 'python3', 'py']) {
+    result = spawnSync(python, ['-X', 'utf8', zipWriter, join(ROOT, 'build', stageName), zipPath], { stdio: 'inherit' });
+    if (result.status === 0) break;
+    rmSync(zipPath, { force: true });
+  }
+  if (result.status !== 0) {
+    result = spawnSync('tar.exe', ['-a', '-c', '-f', zipPath, '-C', join(ROOT, 'build'), stageName], { stdio: 'inherit' });
+  }
   if (result.status !== 0) {
     rmSync(zipPath, { force: true });
     result = spawnSync('powershell.exe', ['-NoProfile', '-Command',
       `Compress-Archive -Path '${join(ROOT, 'build', stageName)}' -DestinationPath '${zipPath}' -Force`], { stdio: 'inherit' });
   }
-  if (result.status !== 0) throw new Error('壓縮失敗（tar 與 Compress-Archive 都沒成功）');
+  if (result.status !== 0) throw new Error('壓縮失敗（Python zipfile、tar 與 Compress-Archive 都沒成功）');
   const bytes = readFileSync(zipPath);
   release.zip = { path: relative(ROOT, zipPath).split(sep).join('/'), byteLength: bytes.length,
     md5: createHash('md5').update(bytes).digest('hex'), sha256: createHash('sha256').update(bytes).digest('hex') };
