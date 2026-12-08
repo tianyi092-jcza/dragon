@@ -27,7 +27,8 @@ const withPacks = args.has('--with-packs');
 const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const version = manifest.version;
 if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('standalone/package.json 需要 x.y.z 版本');
-const stageName = `wolong-${version}`;
+// WOLONG_STAGE_SUFFIX：舊的綠色包若還開著（Windows 會鎖住 exe），用它產到並存的目錄。
+const stageName = `wolong-${version}${process.env.WOLONG_STAGE_SUFFIX ?? ''}`;
 const stage = join(ROOT, 'build', stageName);
 
 // 殼程式＝standalone 根目錄的 .mjs/.cjs/.json/.md（node_modules、data、build、releases、tools 不進包）
@@ -85,17 +86,51 @@ cpSync(join(REPO, 'web', 'src', 'player', 'runtimecontract.js'),
 const programDir = join(REPO, 'dist');
 if (!existsSync(join(programDir, 'static-release.json'))) throw new Error('缺少 dist/static-release.json：先執行 node tools/prepare_deploy.mjs');
 cpSync(programDir, join(stage, 'program'), { recursive: true });
-// 單機版不帶編輯器：淘汰的瀏覽器內編輯器只存在於 dist，玩家端沒有任何入口或 import。
-// 只刪檔案、**不動** static-release.json，programDigest 仍等於線上引擎身分。
-const STRIPPED = ['src/editor', 'src/tools/contenteditor.js', 'src/tools/editorpage.js'];
-const stripped = STRIPPED.filter(path => existsSync(join(stage, 'program', path)));
-for (const path of stripped) rmSync(join(stage, 'program', path), { recursive: true, force: true });
-// 刪完要確認真的沒人引用：殘留引用代表它不是編輯器孤島，寧可讓打包失敗。
-const dangling = walk(join(stage, 'program'))
-  .filter(path => /\.(js|mjs|html|json)$/.test(path) && path !== 'static-release.json')
-  .filter(path => readFileSync(join(stage, 'program', path), 'utf8').includes('editorpage') ||
-    readFileSync(join(stage, 'program', path), 'utf8').includes('contenteditor'));
-if (dangling.length) throw new Error(`引擎樹仍有檔案引用已剝離的編輯器：${dangling.slice(0, 5).join(', ')}`);
+// 單機版不帶編輯器：淘汰的瀏覽器內編輯器只存在於 dist，但 `src/editor/` 裡也有被玩家端
+// authoring 共用的工具（`componenttools.js` 被 `content/authoring/mapextent.js` import）。
+// 所以不能整目錄刪：先從入口頁與 boot 走一遍 import 圖，只剝離**沒有任何人引用**的編輯器檔案。
+const STRIP_ROOTS = ['src/editor/', 'src/tools/contenteditor.js', 'src/tools/editorpage.js'];
+const strippable = path => STRIP_ROOTS.some(root => (root.endsWith('/') ? path.startsWith(root) : path === root));
+
+function reachableProgramFiles(root) {
+  const entries = [];
+  for (const name of readdirSync(root).filter(name => name.endsWith('.html'))) {
+    const html = readFileSync(join(root, name), 'utf8');
+    for (const match of html.matchAll(/<script[^>]+src="([^"]+)"/g)) {
+      const src = match[1].replace(/^\.?\//, '').split('?')[0];
+      entries.push(src.includes('/src/') ? src.slice(src.indexOf('src/')) : src);
+    }
+  }
+  entries.push('src/boot.js');
+  const seen = new Set();
+  const queue = entries.filter(path => existsSync(join(root, path)));
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (!/\.(js|mjs)$/.test(path)) continue;
+    const text = readFileSync(join(root, path), 'utf8');
+    for (const match of text.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+      const spec = match[1];
+      let target = null;
+      if (spec.startsWith('.')) target = join(dirname(path), spec);
+      else if (spec.startsWith('/')) target = spec.slice(1);
+      if (target === null) continue; // 裸模組名（node: 等）不在程式樹裡
+      target = target.split(sep).join('/');
+      if (!/\.(js|mjs)$/.test(target)) target += '.js';
+      if (existsSync(join(root, target))) queue.push(target);
+    }
+  }
+  return seen;
+}
+
+const programRoot = join(stage, 'program');
+const reachable = reachableProgramFiles(programRoot);
+const stripped = walk(programRoot).filter(path => strippable(path) && !reachable.has(path));
+for (const path of stripped) rmSync(join(programRoot, path), { recursive: true, force: true });
+// 只剝離到沒有人引用的檔案為止：若剝離清單與可達集合相交，代表判斷錯了，寧可讓打包失敗。
+const leaked = stripped.filter(path => reachable.has(path));
+if (leaked.length) throw new Error(`剝離清單誤刪可達檔案：${leaked.slice(0, 5).join(', ')}`);
 const programDigest = createHash('sha256').update(readFileSync(join(programDir, 'static-release.json'))).digest('hex');
 
 // 3) Electron 執行檔（可略過）

@@ -1,4 +1,4 @@
-/* 我的遊戲庫：殼自己的頁面，不引入框架、不套用遊戲畫面樣式。 */
+/* 設定頁：殼自己的頁面，不引入框架、不套用遊戲畫面樣式。 */
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
 body {
@@ -10,7 +10,14 @@ h1 { font-size: 20px; margin: 0; letter-spacing: 2px; }
 h2 { font-size: 15px; margin: 0 0 10px; color: #c9bfa6; font-weight: 600; }
 .versions { display: flex; gap: 14px; align-items: center; color: #a8a294; font-size: 13px; flex-wrap: wrap; }
 .versions strong { color: #e8e4da; font-weight: 600; }
+.tabs { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
+.tabs button[aria-selected="true"] { background: #2d3440; border-color: #5a6675; color: #fff; }
+button.primary { background: #33415a; border-color: #4c6285; }
+select { padding: 7px 10px; border-radius: 6px; border: 1px solid #3a4049; background: #12141a; color: #e8e4da; font: inherit; min-width: 240px; }
 main { display: grid; gap: 16px; }
+.toolbar { margin-top: 10px; }
+tbody tr.editing { background: #232a33; }
+input[type="number"]:disabled { opacity: .7; border-color: #2c313a; }
 .panel { background: #1d2026; border: 1px solid #2c313a; border-radius: 8px; padding: 14px 16px; }
 .server-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 input[type="url"], input[type="search"] {

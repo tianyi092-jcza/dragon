@@ -8,8 +8,12 @@ const LIMITS = { force: 255, lead: 255, politics: 255, siege: 15, field: 15, nav
 function chapterBytes(db, gameId) {
   const release = db.prepare('SELECT release_id FROM release WHERE game_id = ?').get(gameId);
   if (release === undefined) throw new Error(`沒有已安裝的發佈：${gameId}`);
+  // 章節文件有兩種 role 形狀：舊式 `chapter:<id>` 與 v2 逐章索引的 `chapter:<id>:chapter:<id>`；
+  // `chapter:<id>:asset:...`／`chapter:<id>:manifest` 是同章的資源與清單，不能當 JSON 解析。
   return db.prepare(`SELECT o.bytes FROM release_resource r JOIN object o ON o.sha256 = r.sha256
-    WHERE r.game_id = ? AND r.release_id = ? AND r.role LIKE 'chapter:%' ORDER BY r.role`).all(gameId, release.release_id)
+    WHERE r.game_id = ? AND r.release_id = ?
+      AND ((r.role LIKE 'chapter:%' AND r.role NOT LIKE 'chapter:%:%') OR r.role LIKE 'chapter:%:chapter:%')
+    ORDER BY r.role`).all(gameId, release.release_id)
     .map(row => new Uint8Array(row.bytes));
 }
 

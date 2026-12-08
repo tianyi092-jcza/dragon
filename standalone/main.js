@@ -3,15 +3,15 @@
 // 內容／存檔／下載／設定分別在 store、saverepository、importer、settings，不把業務塞進 main。
 // 已拍板：Electron 綠色包、Win10 1903+/x64、標準系統邊框、最大化、F11 全屏、不寫 AppData。
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from 'electron';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { createContentServer } from './contentserver.mjs';
 import { ensureWritableDataDir, resolveDataDir } from './datadir.mjs';
 import { createDiskProgramTree, resolveProgramDir } from './programtree.mjs';
-import { createPackageClient } from './net/packageclient.mjs';
+import { createPackageClient, normalizeServerUrl } from './net/packageclient.mjs';
 import { openStore } from './store/db.mjs';
-import { currentProgram, programAsset } from './store/program.mjs';
+import { currentProgram, programAsset, sha256Of } from './store/program.mjs';
 import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
 import { importPack } from './store/importer.mjs';
 import { listOverrides, readGeneralArchive, resetOverride, saveOverride } from './store/generals.mjs';
@@ -65,6 +65,19 @@ function readAppVersion() {
 }
 
 const programDir = resolveProgramDir({ isPackaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath() });
+// 隨程式附帶的引擎沒有 program 資料列，但版本資訊仍要顯示身分：
+// 與引擎升級同一口徑 = sha256(static-release.json)，首次顯示時算一次並記住。
+let bundledEngineDigest = null;
+const bundledEngine = engine => {
+  if (engine.digest) return engine;
+  if (bundledEngineDigest === null) {
+    try { bundledEngineDigest = sha256Of(readFileSync(join(programDir, 'static-release.json'))); }
+    catch (error) { log('warn', `讀不到隨附引擎清單：${error?.message ?? error}`); bundledEngineDigest = ''; }
+  }
+  return bundledEngineDigest
+    ? { ...engine, digest: bundledEngineDigest, short: bundledEngineDigest.slice(0, 12), source: 'bundled' }
+    : engine;
+};
 let diskTree = null;
 let store = null;
 let saves = null;
@@ -80,7 +93,9 @@ function registerAppProtocol() {
     if (server === null) return unavailable('STORE_UNAVAILABLE');
     if (new URL(request.url).host !== HOST) return new Response('Not Found', { status: 404 });
     try {
-      return await server.handle(request);
+      const response = await server.handle(request);
+      if (process.env.WOLONG_TRACE) trace(`GET ${new URL(request.url).pathname} -> ${response.status} ${response.headers.get('content-type') ?? ''}`);
+      return response;
     } catch (error) {
       log('error', `protocol handler failed: ${error?.stack ?? error}`);
       return unavailable('READER_UNAVAILABLE');
@@ -116,8 +131,9 @@ function createWindow() {
   win.on('closed', () => { saves?.abort(); });
   win.webContents.on('did-fail-load', (_event, code, description, url) => log('error', `did-fail-load ${code} ${description} ${url}`));
   win.on('page-title-updated', event => event.preventDefault()); // 視窗標題固定，不隨頁面 <title> 變動
-  // 起始頁是殼自己的「我的遊戲庫」：匯入／更新／設定都在這裡，遊戲從這裡進入。
-  void win.loadURL(`${SCHEME}://${HOST}/shell/library.html`);
+  // 起始頁就是遊戲首頁（玩家端 index.html：開場、通知、本機劇本下拉框）。
+  // 設定改由首頁右上角的齒輪進入 /shell/library.html。
+  void win.loadURL(`${SCHEME}://${HOST}/index.html`);
   return win;
 }
 
@@ -227,6 +243,21 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
+    // 首次啟動自帶已發佈劇本：包根目錄（packaged：exe 同級）的 *.wolongpack。
+    // 只在庫裡一款遊戲都沒有時匯入，使用者之後自己裝的版本不會被覆蓋。
+    try {
+      const installedGames = store.prepare('SELECT COUNT(*) AS total FROM game').get().total;
+      if (installedGames === 0) {
+        const packDir = app.isPackaged ? dirname(process.execPath) : import.meta.dirname;
+        const bundled = readdirSync(packDir).filter(name => name.endsWith('.wolongpack')).sort();
+        for (const name of bundled) {
+          const result = importPack(store, { file: join(packDir, name), source: 'bundled' });
+          log('info', `隨包劇本已安裝：${name} → ${result.gameId}`);
+        }
+      }
+    } catch (error) {
+      log('warn', `隨包劇本匯入失敗：${error?.message ?? error}`);
+    }
     // 存檔：渲染進程的同步 IPC → 主進程同一個 SQLite 交易。並發交易或寫錯模式都由橋拒絕。
     saves = createSaveTransactionBridge({ db: store });
     const reply = work => {
@@ -245,13 +276,25 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         return map;
       });
     });
-    ipcMain.handle('wolong:library', async () => {
+    // baseUrl 可選：設定頁的「連接」要先用輸入框裡的位址試連，不必先保存。
+    ipcMain.handle('wolong:library', async (_event, options = {}) => {
       const installed = store.prepare(`SELECT g.game_id AS gameId, g.name AS name, r.release_id AS releaseId, r.ordinal AS ordinal,
           r.revision AS revision, r.published_at AS publishedAt,
           (SELECT COUNT(*) FROM save_record s WHERE s.game_id = g.game_id) AS saves
         FROM game g JOIN release r ON r.game_id = g.game_id WHERE g.deleted = 0 ORDER BY g.name`).all()
         .map(row => ({ ...row, saves: row.saves }));
-      const { base, insecure } = readServerUrl(store);
+      const stored = readServerUrl(store);
+      const typed = typeof options?.baseUrl === 'string' && options.baseUrl.trim() ? options.baseUrl.trim() : null;
+      let base = stored.base, insecure = stored.insecure;
+      if (typed !== null) {
+        try {
+          const normalized = normalizeServerUrl(typed);
+          base = normalized.base;
+          insecure = normalized.insecure;
+        } catch (cause) {
+          return { installed, server: { base: typed, insecure: false, list: [], error: `位址無效：${cause?.message ?? cause}` } };
+        }
+      }
       let list = [], error = null;
       try {
         const client = createPackageClient({ baseUrl: base, timeoutMs: 20000 });
@@ -310,7 +353,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     // 引擎改動只有重啟才生效（不熱換正在跑的程式樹）。
     ipcMain.handle('wolong:relaunch', () => { app.relaunch(); app.exit(0); return { relaunching: true }; });
     ipcMain.handle('wolong:version', () => ({ appVersion: readAppVersion(), electron: process.versions.electron,
-      engine: engineVersionInfo(store), programSource: upgraded ? 'downloaded' : 'bundled' }));
+      engine: bundledEngine(engineVersionInfo(store)), programSource: upgraded ? 'downloaded' : 'bundled' }));
     ipcMain.handle('wolong:download-pack', async (_event, gameId) => {
       const { base, insecure } = readServerUrl(store);
       if (typeof gameId !== 'string' || gameId.length === 0) return { __error: 'gameId required' };

@@ -18,15 +18,19 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
   // 使用者 m1087：上方「發布資訊」保持 14px，這個選擇框自成 16px。
   Object.assign(select.style, { width: '70%', height: '28px', justifySelf: 'center', boxSizing: 'border-box', fontSize: '16px' });
   // 使用者 m/#722：入口改成右上角三顆圖示鈕底下的圓形「!」圖示，懸停才顯示文字。
-  const manage = make('button', '!'), manageHint = make('span', '不可用存檔');
+  // 單機版（殼）把右上角這顆「!」換成設定齒輪，點擊進殼自己的設定頁；網頁版行為不變。
+  const shellSettings = globalThis.wolongShell !== undefined;
+  const manage = make('button', shellSettings ? '⚙' : '!'),
+    manageHint = make('span', shellSettings ? '設定' : '不可用存檔');
   manage.type = 'button'; manage.className = 'player-catalog-local';
-  manage.setAttribute('aria-label', '不可用存檔'); manageHint.className = 'player-catalog-local-hint';
+  manage.setAttribute('aria-label', shellSettings ? '設定' : '不可用存檔');
+  manageHint.className = 'player-catalog-local-hint';
   manageHint.style.display = 'none';
   Object.assign(manageHint.style, { position: 'absolute', right: '49px', top: '50%', transform: 'translateY(-50%)', whiteSpace: 'nowrap', font: '13px "STKaiti", "KaiTi", serif', color: '#76684e', padding: '6px 9px', background: '#ffffffd9', borderRadius: '4px', pointerEvents: 'none' });
   Object.assign(manage.style, { position: 'fixed', right: 'max(20px, env(safe-area-inset-right))', top: '170px', zIndex: '10001', width: '40px', height: '40px', padding: '0', border: '1px solid #a59a8038', borderRadius: '50%', background: '#ffffffb8', color: '#76684e', font: 'bold 18px/1 "Noto Serif TC", serif', cursor: 'pointer', opacity: '.6', transition: 'opacity 180ms', display: 'grid', placeItems: 'center' });
   manage.append(manageHint);
   // 內聯 display 會蓋掉 [hidden]，所以兩者一起切。
-  const manageHidden = !selectionVisible || !readLocalCatalogs;
+  const manageHidden = shellSettings ? !selectionVisible : !selectionVisible || !readLocalCatalogs;
   manage.hidden = manageHidden;
   if (manageHidden) manage.style.display = 'none';
   const reveal = shown => { manage.style.opacity = shown ? '1' : '.6'; manageHint.style.display = shown ? 'block' : 'none'; };
@@ -111,7 +115,7 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
   function dismiss() {
     if (!modal) return;
     modal.node.remove(); modal = null;
-    select.disabled = notice.disabled = manage.disabled = false;
+    select.disabled = notice.disabled = false; if (!shellSettings) manage.disabled = false;
     notice.focus();
   }
   function showAnnouncements() {
@@ -142,7 +146,7 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
     again.addEventListener('click', () => { void refresh(); });
     more.addEventListener('click', () => { void refresh(true); });
     modal = { node, content, more, again }; host.append(node);
-    select.disabled = notice.disabled = manage.disabled = true;
+    select.disabled = notice.disabled = true; if (!shellSettings) manage.disabled = true;
     node.focus(); void refresh();
   }
   function showLocalSaves() {
@@ -198,10 +202,10 @@ export function mountPlayerCatalog({ root, reader, selectionVisible = true, read
     node.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); dismiss(); });
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'wheel']) node.addEventListener(type, event => event.stopPropagation());
     node.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Tab') { event.preventDefault(); node.focus(); } });
-    host.append(node); select.disabled = notice.disabled = manage.disabled = true;
+    host.append(node); select.disabled = notice.disabled = true; if (!shellSettings) manage.disabled = true;
     node.focus(); void inspect();
   }
-  manage.addEventListener('click', showLocalSaves);
+  manage.addEventListener('click', shellSettings ? () => { location.assign('/shell/library.html'); } : showLocalSaves);
   select.addEventListener('change', () => { wanted = select.value; });
   notice.addEventListener('click', showAnnouncements);
   options(); paint();

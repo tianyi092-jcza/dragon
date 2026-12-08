@@ -33,7 +33,7 @@ const engine = Object.freeze({
 });
 
 const library = Object.freeze({
-  list: () => ipcRenderer.invoke('wolong:library'),
+  list: options => ipcRenderer.invoke('wolong:library', options),
   setServer: value => ipcRenderer.invoke('wolong:library-set-server', value),
 });
 const generals = Object.freeze({

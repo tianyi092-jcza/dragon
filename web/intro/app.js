@@ -27,11 +27,14 @@ export async function mountOpening({ waitForTitle = false } = {}) {
   const asset = (name) => new URL(name, import.meta.url).href;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seen = false;
-  try {
-    seen = sessionStorage.getItem(SEEN) === "1";
-    sessionStorage.setItem(SEEN, "1");
-  } catch {
-    /* Storage denied: first-visit behavior. */
+  // 單機版（殼）不得使用任何瀏覽器儲存：開場每次都完整播放，見沒見過不落盤。
+  if (globalThis.wolongShell === undefined) {
+    try {
+      seen = sessionStorage.getItem(SEEN) === "1";
+      sessionStorage.setItem(SEEN, "1");
+    } catch {
+      /* Storage denied: first-visit behavior. */
+    }
   }
   let time = 0,
     phase = "loading",
@@ -304,10 +307,12 @@ export async function mountOpening({ waitForTitle = false } = {}) {
     void playMusic();
   });
   on(replay, "click", () => {
-    try {
-      sessionStorage.removeItem(SEEN);
-    } catch {
-      /* Reload still resets all UI. */
+    if (globalThis.wolongShell === undefined) {
+      try {
+        sessionStorage.removeItem(SEEN);
+      } catch {
+        /* Reload still resets all UI. */
+      }
     }
     location.reload();
   });

@@ -22,6 +22,9 @@
 - 匯入：`.wolongpack` 單檔包，本機檔案（原生對話框）與服務端整包下載兩條入口，升級清該遊戲存檔。
 - 引擎：按檔案 sha256 增量升級、保留上一版、重啟生效、版本號顯示 digest 前 12 位與發佈時間。
 - 武將：`(gameId, generalId)` 覆蓋層，只影響新開局；恢復 = 刪覆蓋行。
+- 首頁＝玩家端 `index.html`（書法開場＋本地劇本下拉），右側圓形按鈕改成齒輪進「設定」；設定頁＝伺服器／遊戲列表／武將編輯三 TAB，「連接」只回連線結果（成功／請輸入正確的地址）。
+- 隨包劇本：包根放當前上架 `.wolongpack`，首次啟動（`game` 表為空）自動匯入。
+- 殼內零瀏覽器儲存：開場的 sessionStorage 標記在殼內不讀不寫；實測 sessionStorage／localStorage 空、`indexedDB.databases()=[]`。
 - 不帶編輯器：打包時剝離 `program/src/editor/`、`src/tools/contenteditor.js`、`src/tools/editorpage.js`（淘汰的瀏覽器內編輯器，玩家端零引用）；`static-release.json` 不動，programDigest 仍等於線上引擎身分，清單記在 `stripped`。
 - 圖示：原版羽扇（`web/grf/ui/tool_ico1.png`，與網頁 favicon 同源）做成多尺寸 ICO，`wolong.exe` 檔案圖示（rcedit）、視窗圖示與殼頁面 favicon 三處一致。
 
@@ -44,6 +47,8 @@
 | 真實伺服器全鏈路 | `node tools/verify-live-server.mjs` | https://dragon.720108.xyz：列目錄→下載 5.67MB 包（1.4／19 章／2335 資源）→入庫→開局裝配（128 武將／195 據點／16 勢力）、consoleErrors 空 |
 | 真實引擎升級 | 同一支（`shell.engine.upgrade`） | 1506 檔 141MB 下載後 installed=`34b9cf27…`、source=server、pending=false |
 | `.sav` 殼內往返 | `node tools/verify-sav-exchange.mjs` | 開新局→存槽 1（SQLite）→備份頁匯出 524,105B→匯入另存新槽→目錄 1→2、同章節同寫入修訂 |
+| 殼首頁 | `WOLONG_SMOKE` 全新資料目錄 | `options=['臥龍傳·重構']`、`app:true`、齒輪 `aria-label=設定`、sessionStorage／localStorage 空、IndexedDB 0、consoleErrors 空 |
+| 設定頁 | `WOLONG_SMOKE_URL=/shell/library.html` | 三 TAB、版本「1.4」不重複、連接成功／失敗文案、武將 456 名列（值 7/8/1/2/0/2）、編輯→保存／取消 |
 | 55A6 時機 | `node tools/verify-shell-rating.mjs` | 真發布資料開新局→存檔（殼 SQLite 後端 `saved: local`）→讀檔；兩次裝配各 123 名活動武將（attr≥0x80、排除 127）載入值＝哨兵重算值，無不符 |
 
 尚未驗證（缺口，不在本輪宣稱之內）：

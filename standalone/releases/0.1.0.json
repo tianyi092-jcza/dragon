@@ -1,22 +1,56 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T04:08:19.444Z",
+  "createdAt": "2026-12-08T06:01:54.330Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "2396f18720e7c302529901bdfdaa54a3b4a7d33596f9cc199841fbdaf66edf0b",
+  "programDigest": "48a6e6cd9d0551ee1e9bf2265ec1ad0e237cf46165f17980c6535a801f2b05a1",
   "stripped": [
-    "src/editor",
+    "src/editor/builtinentityhistory.generated.js",
+    "src/editor/builtinentitysource.generated.js",
+    "src/editor/chapterresources.js",
+    "src/editor/citygroupplacement.js",
+    "src/editor/entities.js",
+    "src/editor/entitycopy.js",
+    "src/editor/entityhistory.js",
+    "src/editor/entityindex.js",
+    "src/editor/entityinspection.js",
+    "src/editor/entitysource.js",
+    "src/editor/gamemetadata.js",
+    "src/editor/games.js",
+    "src/editor/generalportrait.js",
+    "src/editor/listtrial.js",
+    "src/editor/mapcommands.js",
+    "src/editor/mapdisplay.js",
+    "src/editor/mapeditlimits.js",
+    "src/editor/mapobjectmove.js",
+    "src/editor/mappositionvalidation.js",
+    "src/editor/navigation.js",
+    "src/editor/playapp.js",
+    "src/editor/roadchain.js",
+    "src/editor/servertrialapp.js",
+    "src/editor/studio.js",
+    "src/editor/trialapp.js",
+    "src/editor/trialassetmanifest.js",
+    "src/editor/trialassetpaths.js",
+    "src/editor/trialconnection.js",
+    "src/editor/trialconnectionevents.js",
+    "src/editor/trialconnectionmonitor.js",
+    "src/editor/trialscope.js",
+    "src/editor/trialstatusadapter.js",
+    "src/editor/viewport.js",
     "src/tools/contenteditor.js",
     "src/tools/editorpage.js"
   ],
   "includesRuntime": true,
   "runtimeFiles": 20,
-  "packs": [],
-  "fileCount": 1557,
-  "byteLength": 497901252,
+  "packs": [
+    "臥龍傳-重構-1.4.wolongpack"
+  ],
+  "fileCount": 1563,
+  "byteLength": 503628650,
   "files": [
     {
       "path": "LICENSE",
@@ -3578,9 +3612,9 @@
     },
     {
       "path": "program/intro/app.js",
-      "byteLength": 12341,
-      "md5": "9dbf25757c22ff50c60424cc64562caf",
-      "sha256": "c048acdc59250e0bb5fe641f3e223ebd079a8db42b51297642deac518cae8912"
+      "byteLength": 12581,
+      "md5": "8b7c7e66f4624b5fd8033491b3a2abe4",
+      "sha256": "f4bb45833fe18a6704a85f11dd911393fc3284f34bdd7af53b995633c062511f"
     },
     {
       "path": "program/intro/assets/character-aligned-still.png",
@@ -7825,6 +7859,36 @@
       "sha256": "695b46ae6264268851a53eec6d5a2fe6a8fe4fb2f3fb912e8ef9281656ccdea4"
     },
     {
+      "path": "program/src/editor/chapterdiplomacy.js",
+      "byteLength": 1973,
+      "md5": "fd04950e054fcfe5a76cebe81e7ac904",
+      "sha256": "5afa62f6886948944c55755d473b38e9e864e76fa041282c0eeac7758ad82d6d"
+    },
+    {
+      "path": "program/src/editor/chapteropening.js",
+      "byteLength": 1698,
+      "md5": "d6e9beb018fb21ec22a6bb69d00bbbed",
+      "sha256": "c710d8a7a10adf504d30225f7d9a84c9c5c9eec06c687156f715a469c3015fa6"
+    },
+    {
+      "path": "program/src/editor/componenttools.js",
+      "byteLength": 38241,
+      "md5": "c84e99ab50b6163c94cecd74f60c9b84",
+      "sha256": "094d94c3595def52b193127cab2c6494e9ed66298e5529d74ecd597e65dceb19"
+    },
+    {
+      "path": "program/src/editor/trialpolicy.js",
+      "byteLength": 1210,
+      "md5": "99488549dc9de83e61cc204b8af16482",
+      "sha256": "72fd714977c77b75b5afe1d3dd26ac11542ba2a2e3ebb08daef09647c242f7ec"
+    },
+    {
+      "path": "program/src/editor/trialruleboundaries.js",
+      "byteLength": 2930,
+      "md5": "236f4099c33c9b16b68dde0fec7a1b51",
+      "sha256": "9ceab3db46fbe30ae2296b47cff342d7a72b0a5454f89f3def8b1ee8bbfd1c68"
+    },
+    {
       "path": "program/src/game/advisor.js",
       "byteLength": 922,
       "md5": "a318ae0c9720c3a1a1fec7904c433f7f",
@@ -8612,9 +8676,9 @@
     },
     {
       "path": "program/src/player/playercatalog.js",
-      "byteLength": 14960,
-      "md5": "fc56343d701ce1410499c55c2f74dc76",
-      "sha256": "a12df33e09eab0e67e0507907287d353d79b8e1c583cb32e863f22fcd7fc3460"
+      "byteLength": 15416,
+      "md5": "e0af0e6d53b9c639b0347cabaa4c732b",
+      "sha256": "26c41975510c10d525888461df3901ae38b41ce1bd763b5e6d65ff580863a5ee"
     },
     {
       "path": "program/src/player/playerchapters.js",
@@ -9027,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "6776956e7e4cb523006a5bb40f0961a2",
-      "sha256": "2396f18720e7c302529901bdfdaa54a3b4a7d33596f9cc199841fbdaf66edf0b"
+      "md5": "8d43e1e8cc1c0d0e402028dd8b07dbba",
+      "sha256": "48a6e6cd9d0551ee1e9bf2265ec1ad0e237cf46165f17980c6535a801f2b05a1"
     },
     {
       "path": "program/talk.json",
@@ -9074,9 +9138,9 @@
     },
     {
       "path": "resources/app/main.js",
-      "byteLength": 19704,
-      "md5": "0730b2949242ac9b4b164f3053681100",
-      "sha256": "47aa231e8c36b7c526b3180220878397554d8e544c9ee2c0aef36c5e60f4b0ae"
+      "byteLength": 22222,
+      "md5": "1605ea72a7edaa58538460c4804dc381",
+      "sha256": "8f1f80f7f42c8d2372292adb5f790b3354bbe3e4ebc2ed7970f84b14a44dfce2"
     },
     {
       "path": "resources/app/net/packageclient.mjs",
@@ -9092,9 +9156,9 @@
     },
     {
       "path": "resources/app/preload.cjs",
-      "byteLength": 2453,
-      "md5": "1c773e165294a255683e2d8e3286b2ce",
-      "sha256": "e1f0dc0c520122986ee209ffca398a1b1c08614cc446f77e7fec7df3a82e3f81"
+      "byteLength": 2467,
+      "md5": "90d6c255f98cdf66ffc5fb5c43f361be",
+      "sha256": "454671564d93752e2f819d2518b0d67c9ed221878d37f39735ae6acded10a6a1"
     },
     {
       "path": "resources/app/programtree.mjs",
@@ -9116,21 +9180,21 @@
     },
     {
       "path": "resources/app/shell/library.css",
-      "byteLength": 2747,
-      "md5": "8484df8b1c38677502048f94c72d04f3",
-      "sha256": "fd46faa155c221ff8f80a2da3b68474c60eb9c6caaf7d9694023ba055c6e2a31"
+      "byteLength": 3262,
+      "md5": "4c51758b53f05c5e53909647384fd948",
+      "sha256": "c1732fae7517048130d689adbfca5857470ed3cb54b4ed0f294acdc7b9c60ead"
     },
     {
       "path": "resources/app/shell/library.html",
-      "byteLength": 2251,
-      "md5": "51f529c8290c27a09ea82d5c3d939d99",
-      "sha256": "8ac210cef5d5e3c5873956692d6f6d28bdcb24cf8d072aa23b3f5d4a27d2492e"
+      "byteLength": 3075,
+      "md5": "5395fd72cd13b9aacca7f1b9ffa80ab8",
+      "sha256": "c3cd79ba5376b35a5604fd14b1cb398f8e29f8e355a274aabbf231fe6962f9e9"
     },
     {
       "path": "resources/app/shell/library.js",
-      "byteLength": 10424,
-      "md5": "4a2831a88a59232edeb22012bf56321f",
-      "sha256": "e4345ab08541a5692188e269cb7c0ad10221deedd1c2334dd16e1f65f2737054"
+      "byteLength": 13930,
+      "md5": "37deab4b8138dcaba7048cf47be420b0",
+      "sha256": "7fe9e2e3fbf648a14d8ea79504e2448ceb3c36e12d7e47b80a216c1a22bf29b4"
     },
     {
       "path": "resources/app/store/content.mjs",
@@ -9152,9 +9216,9 @@
     },
     {
       "path": "resources/app/store/generals.mjs",
-      "byteLength": 3928,
-      "md5": "49166606aeb91d87ca6b343d6a8abb1b",
-      "sha256": "e6b92729143f6e18abb1611afd803d5445d071f790d7190ade29f9e208db723a"
+      "byteLength": 4241,
+      "md5": "8d9916a1041c495fbd9e69194c6f1cbd",
+      "sha256": "30bb0a4a4becfdda245076b5028c6061351450e330c00de258fa7cad2adea0f7"
     },
     {
       "path": "resources/app/store/importer.mjs",
@@ -9359,12 +9423,18 @@
       "byteLength": 250774528,
       "md5": "ce825feee837dea262fe2274402d0866",
       "sha256": "8c1e76b30fd249d2b2890c45f0c337bc19b38096ae3068791bd94c22a65bb313"
+    },
+    {
+      "path": "臥龍傳-重構-1.4.wolongpack",
+      "byteLength": 5672960,
+      "md5": "9f8e10cda285b0b6f34a7f8614ed9cec",
+      "sha256": "4562f48c0f0d0e4b1f4284c0325ff1b84b11829e554416debe9eb679bb92c31a"
     }
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 272385405,
-    "md5": "bc42ccf9ef1e6e7ed5ce3dd433761adc",
-    "sha256": "8064d7965b76c46b1600af546349237cca34c0969cce4823076e3803770fa511"
+    "byteLength": 273687592,
+    "md5": "3415057c40dda5aa18b47f470bb962a8",
+    "sha256": "e1b98f6c33277dbb813b34229590eb17a5d52c8147267d60fafb262416024ca1"
   }
 }
