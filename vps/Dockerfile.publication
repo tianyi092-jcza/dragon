@@ -7,6 +7,11 @@ COPY reader/ ./reader/
 # Runtime copy adapters plus the library's independently fingerprinted consumer.
 COPY tools/editor_trusted_copy.mjs tools/editor_builtin_source.mjs tools/editor_entity_source.mjs tools/stage_editor_trial_assets.mjs ./tools/
 COPY web/ ./web/
+# 容器以 node(1000) 執行，但主機 checkout 曾出現 600 權限的原始檔（2026-12-07 編輯器 502：
+# /app/server/systembasemap.js EACCES）。git 樹記錄的是 644，主機 core.fileMode=false 不會自動修，
+# 所以在映像層統一把讀取權限放開，避免主機檔案權限異常讓整個服務起不來。
+RUN chmod -R a+rX /app
+
 USER node
 EXPOSE 8788
 STOPSIGNAL SIGTERM
