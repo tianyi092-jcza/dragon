@@ -85,6 +85,17 @@ cpSync(join(REPO, 'web', 'src', 'player', 'runtimecontract.js'),
 const programDir = join(REPO, 'dist');
 if (!existsSync(join(programDir, 'static-release.json'))) throw new Error('缺少 dist/static-release.json：先執行 node tools/prepare_deploy.mjs');
 cpSync(programDir, join(stage, 'program'), { recursive: true });
+// 單機版不帶編輯器：淘汰的瀏覽器內編輯器只存在於 dist，玩家端沒有任何入口或 import。
+// 只刪檔案、**不動** static-release.json，programDigest 仍等於線上引擎身分。
+const STRIPPED = ['src/editor', 'src/tools/contenteditor.js', 'src/tools/editorpage.js'];
+const stripped = STRIPPED.filter(path => existsSync(join(stage, 'program', path)));
+for (const path of stripped) rmSync(join(stage, 'program', path), { recursive: true, force: true });
+// 刪完要確認真的沒人引用：殘留引用代表它不是編輯器孤島，寧可讓打包失敗。
+const dangling = walk(join(stage, 'program'))
+  .filter(path => /\.(js|mjs|html|json)$/.test(path) && path !== 'static-release.json')
+  .filter(path => readFileSync(join(stage, 'program', path), 'utf8').includes('editorpage') ||
+    readFileSync(join(stage, 'program', path), 'utf8').includes('contenteditor'));
+if (dangling.length) throw new Error(`引擎樹仍有檔案引用已剝離的編輯器：${dangling.slice(0, 5).join(', ')}`);
 const programDigest = createHash('sha256').update(readFileSync(join(programDir, 'static-release.json'))).digest('hex');
 
 // 3) Electron 執行檔（可略過）
@@ -124,6 +135,7 @@ const release = {
   greenPackage: true,
   electron: withRuntime ? (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).devDependencies.electron ?? null) : null,
   programDigest,
+  stripped,
   includesRuntime: withRuntime,
   runtimeFiles,
   packs: withPacks ? readdirSync(join(stage)).filter(name => name.endsWith('.wolongpack')).sort() : [],
@@ -155,4 +167,4 @@ if (makeZip) {
 }
 
 process.stdout.write(JSON.stringify({ stage, manifest: manifestFile, version, programDigest: programDigest.slice(0, 12),
-  includesRuntime: withRuntime, fileCount: release.fileCount, mib: +(release.byteLength / 1024 / 1024).toFixed(1) }, null, 2) + '\n');
+  stripped: release.stripped, includesRuntime: withRuntime, fileCount: release.fileCount, mib: +(release.byteLength / 1024 / 1024).toFixed(1) }, null, 2) + '\n');

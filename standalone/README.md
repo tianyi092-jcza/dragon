@@ -110,6 +110,14 @@ preload 在頁面載入時同步取一份扁平表，引擎在裝配完成後套
 驗證：`node tools/verify_standalone_endpoints.mjs`（本機 dev 發佈桶 + 真 player-server，19 項）、
 `node tools/verify-live-server.mjs`（對 https://dragon.720108.xyz 走完下載→入庫→開局裝配）。
 
+## 不帶編輯器
+
+單機版只用玩家端程式：打包時把淘汰的瀏覽器內編輯器從程式樹剝離
+（`program/src/editor/`、`program/src/tools/contenteditor.js`、`program/src/tools/editorpage.js`），
+並在打包腳本裡掃描剩餘檔案是否還引用它們，有殘留就讓打包失敗。
+`static-release.json` 保持原樣，`programDigest` 仍等於線上引擎身分（`stripped` 記在發佈清單）。
+webserver／`editor-ui/`／`server/` 本來就不進包。
+
 ## 我的遊戲庫（殼自己的頁面）
 
 `shell/library.html|js|css` 由 `contentserver` 的 `/shell/` 前綴提供，不進程式樹、不影響 programDigest。

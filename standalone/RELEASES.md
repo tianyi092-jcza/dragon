@@ -22,6 +22,7 @@
 - 匯入：`.wolongpack` 單檔包，本機檔案（原生對話框）與服務端整包下載兩條入口，升級清該遊戲存檔。
 - 引擎：按檔案 sha256 增量升級、保留上一版、重啟生效、版本號顯示 digest 前 12 位與發佈時間。
 - 武將：`(gameId, generalId)` 覆蓋層，只影響新開局；恢復 = 刪覆蓋行。
+- 不帶編輯器：打包時剝離 `program/src/editor/`、`src/tools/contenteditor.js`、`src/tools/editorpage.js`（淘汰的瀏覽器內編輯器，玩家端零引用）；`static-release.json` 不動，programDigest 仍等於線上引擎身分，清單記在 `stripped`。
 - 圖示：原版羽扇（`web/grf/ui/tool_ico1.png`，與網頁 favicon 同源）做成多尺寸 ICO，`wolong.exe` 檔案圖示（rcedit）、視窗圖示與殼頁面 favicon 三處一致。
 
 驗證（本機，不代表已部署）：
