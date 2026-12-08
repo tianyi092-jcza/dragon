@@ -14,6 +14,7 @@
 
 ## 0.1.0
 
+- **殼安全加固（P0+P1+P2）：** ①`will-navigate` 只放行 `app://wolong/*`、`setWindowOpenHandler` 一律 deny、權限請求全拒（preload 對所有導航生效，外部頁面拿到 `wolongShell` 等於拿到內部接口）；②橋上 `download-pack`／`game-delete`／`generals-*` 在主進程邊界用 `isGameId` 再驗，下載暫存檔名改 `randomUUID()`（原本把 `gameId` 拼進路徑＝可寫到 data 目錄外）；③`normalizeServerUrl` 只允許 https 與本機 http（localhost／127.0.0.1／::1），拒帳密與查詢串，下載後複查 `response.url` 必須同 origin（擋 https→http 與跨主機重定向），非本機 http 需二次確認；④引擎升級前彈確認框（來源主機＋新摘要前 12 位＋目前版本），新增「回到隨程式附帶」一鍵回滾；⑤`app://` 的 HTML 響應加 CSP（`connect-src 'self'`，`blob:` 只給圖／音），惡意內容就算跑起來也帶不走資料。回歸：`scripts-tmp/verify-shell-security.mjs` 25 項（位址策略 8、CSP 8、真實殼 9）＋殼 UI 全綠＋`formalGame` 進遊戲 consoleErrors 0。
 - **包內容：** 解壓目錄根多一份 `使用说明.txt`（解壓／啟動／存檔位置／設定頁／右鍵回退）。zip 改用 `tools/make_zip.py`（Python `zipfile`）寫入，修正 Windows `tar.exe` 把非 ASCII 檔名按 ANSI 碼頁寫入卻置 UTF-8 標誌、導致解壓亂碼的問題。
 - **頭像：** 後生成頭像 `150..620` 按「中心 90%＋左右各 10%、下 20%、上 0 → 92×92 → 128」重製，空佔位 `149` 刪除（共用庫 620 張）；隨包換成 `臥龍傳-重構-1.6.wolongpack`（`releaseId e0292c29…`），`programDigest` 隨靜態釋出換為 `49e2042d…`。（開發中）
 

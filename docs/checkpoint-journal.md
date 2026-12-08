@@ -2,6 +2,18 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 單機版殼安全加固（2026-12-08 12:0x UTC，未改引擎、未重發內容）
+
+**觸發：** 用戶問「單機版設定裡連後台的部分有沒有網路安全風險？內部調用被惡意利用？」，審查後按 P0+P1+P2 實作。
+
+- **審查結論：** 無監聽埠（只有 `protocol.handle('app')` 進程內轉發）、`nodeIntegration:false`＋`contextIsolation:true`、preload 只暴露白名單、路徑無穿越、包內逐 blob 驗 sha。真正的風險是「信任你填的伺服器」＋三個內部調用缺口。
+- **P0：** `will-navigate` 只放行 `app://wolong/*`；`setWindowOpenHandler` deny；`setPermissionRequestHandler`／`setPermissionCheckHandler` 全拒（preload 對所有導航生效 → 外部頁面拿到 `wolongShell` 即等於拿到內部接口）；橋入口 `download-pack`／`game-delete`／`generals-list|save|reset` 用 `isGameId` 在主進程邊界複驗；下載暫存檔名改 `randomUUID()`（原本 `join(tmp, \`${gameId}-${ts}.wolongpack\`)` 可被 `..\` 帶到 data 目錄外，且寫入發生在驗包之前）。
+- **P1：** `normalizeServerUrl` 只允許 https 與本機 http（localhost／127.0.0.1／::1），拒帳密與查詢串；`createPackageClient` 下載後複查 `response.url` 必須同 origin（擋 https→http 降級與跨主機重定向）；非本機 http 設定位址需原生二次確認；引擎升級前彈確認框（來源主機＋新摘要前 12 位＋目前版本），新增 `wolong:engine-rollback`（清 `is_current` 回到隨程式附帶）與設定頁按鈕。
+- **P2-5：** `contentserver` 對 HTML 響應加 CSP：`default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`（開場音樂與玩家資源用 blob URL，故顯式放行 blob:）。這條掐死「惡意引擎外傳資料」的路徑。
+- **驗證：** `scripts-tmp/verify-shell-security.mjs` 25 項全綠（位址策略 8、CSP 頭 8、真實殼 9：外部導航被擋／`window.open` 為 null／非法 gameId 三處被拒／外站 fetch 被 CSP 擋／`canRollback` 存在）；殼 UI 回歸（頭像 48×48、彈窗 620、排序）全綠；`formalGame` 直進遊戲 20 秒 consoleErrors 0、registry 200、19 章。
+- **產物：** `programDigest` 不變（`49e2042d…`，未動引擎樹），單機包重打 zip `272,997,104` 位元組並 `gh release upload --clobber` 覆蓋 `standalone-0.1.0` 的 asset。
+- **未做（明列）：** `sandbox:true`（需把 `savesadapter.cjs` 打包進 preload bundle，工程量大，暫緩）；引擎升級無「已知良好摘要」白名單（只做確認框＋可回滾）。
+
 ## 最後一次上線：重製後生成頭像並刪除空佔位 149（2026-12-08 11:21 UTC）
 
 **交付：** 程式 `7d3cd63`。玩家靜態換到 `49e2042d…`（`STATIC_RELEASE_SHA256`＝前綴同 digest），`STATIC_SOURCE_SHA256` 仍 `30d71545…`（本次只動 `web/kao`），dist 1478 檔（比上次少 `kao/149.png`）；編輯器重建為 `dragon-editor-publication:water-7d3cd63`；內容重發到 `1.6`（`releaseId e0292c29-2621-4816-a351-f69c8222832f`）；單機清單重建（`programDigest 49e2042d…`、1563 檔／480.4 MiB、zip 273,787,851 位元組、隨包《臥龍傳·重構 1.6》）。

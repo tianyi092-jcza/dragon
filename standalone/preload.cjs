@@ -35,6 +35,7 @@ const packs = Object.freeze({
 const engine = Object.freeze({
   check: () => ipcRenderer.invoke('wolong:engine-check'),
   upgrade: () => ipcRenderer.invoke('wolong:engine-upgrade'),
+  rollback: () => ipcRenderer.invoke('wolong:engine-rollback'),
   relaunch: () => ipcRenderer.invoke('wolong:relaunch'),
   version: () => ipcRenderer.invoke('wolong:version'),
 });

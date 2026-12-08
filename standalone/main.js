@@ -3,6 +3,7 @@
 // 內容／存檔／下載／設定分別在 store、saverepository、importer、settings，不把業務塞進 main。
 // 已拍板：Electron 綠色包、Win10 1903+/x64、標準系統邊框、最大化、F11 全屏、不寫 AppData。
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
@@ -18,6 +19,7 @@ import { importPack } from './store/importer.mjs';
 import { listOverrides, readGeneralArchive, resetOverride, saveOverride } from './store/generals.mjs';
 import { createSaveTransactionBridge } from './store/saves.mjs';
 import { readServerUrl, writeServerUrl } from './store/settings.mjs';
+import { isGameId } from '../web/src/player/runtimecontract.js';
 
 // 啟動軌跡（只在 WOLONG_TRACE 指定時寫；打包後 GUI 沒有 stdout，靠這個定位早期失敗）。
 const trace = message => {
@@ -124,6 +126,18 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false, backgroundThrottling: false,
       preload: join(import.meta.dirname, 'preload.cjs') },
   });
+  // 導航與權限只認自己：preload 對所有導航都會生效，因此「視窗被帶到外部頁面」等於把
+  // wolongShell 橋交給那個頁面。只放行 app://wolong/*，其餘一律擋掉；彈窗一律拒絕；
+  // 權限（相機／麥克風／定位／通知）一律不給——單機版沒有任何一項需要。
+  const allowedPrefix = `${SCHEME}://${HOST}`;
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url === allowedPrefix || url.startsWith(allowedPrefix + '/')) return;
+    event.preventDefault();
+    log('warn', `navigation blocked: ${url}`);
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => { log('warn', `window open blocked: ${url}`); return { action: 'deny' }; });
+  win.webContents.session.setPermissionRequestHandler((_contents, permission, callback) => { log('warn', `permission denied: ${permission}`); callback(false); });
+  win.webContents.session.setPermissionCheckHandler(() => false);
   // 玩家需求：F11 全屏。遊戲本身不佔用任何 F 鍵（全倉核對過），因此不會搶鍵。
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || input.key !== 'F11') return;
@@ -330,11 +344,25 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       }
       return { installed, server: { base, insecure, list, error } };
     });
-    ipcMain.handle('wolong:library-set-server', (_event, value) => reply(() => writeServerUrl(store, value)));
+    ipcMain.handle('wolong:library-set-server', (_event, value) => reply(() => {
+      const normalized = normalizeServerUrl(value);
+      if (normalized.insecure) {
+        const choice = dialog.showMessageBoxSync({ type: 'warning', buttons: ['取消', '仍然使用'], defaultId: 0, cancelId: 0,
+          message: '使用 http 明文連線？',
+          detail: `${normalized.base}\n\nhttp 連線可被中間人替換引擎與遊戲內容，只建議連本機自架伺服器。` });
+        if (choice !== 1) return { canceled: true, server: readServerUrl(store) };
+      }
+      return writeServerUrl(store, normalized.base);
+    }));
+    // 橋上每個入口都在主進程邊界再驗一次：渲染端（含任何被導航進來的頁面）給的 id 不可信。
+    const requireGameId = value => {
+      if (!isGameId(value)) throw new Error('gameId 格式不正確');
+      return value;
+    };
     ipcMain.handle('wolong:generals-list', (_event, gameId) => reply(() => ({
-      generals: readGeneralArchive(store, gameId), overrides: listOverrides(store, gameId),
+      generals: readGeneralArchive(store, requireGameId(gameId)), overrides: listOverrides(store, gameId),
     })));
-    ipcMain.handle('wolong:general-save', (_event, row) => reply(() => saveOverride(store, row)));
+    ipcMain.handle('wolong:general-save', (_event, row) => reply(() => { requireGameId(row?.gameId); return saveOverride(store, row); }));
     // 頭像庫：隨引擎樹的 kao/<id>.png（0..620）。引擎下載過就從庫裡列，否則掃隨包目錄。
     ipcMain.handle('wolong:portraits', () => reply(() => {
       const digits = name => { const match = /^(\d+)\.png$/.exec(name); return match === null ? null : Number(match[1]); };
@@ -346,7 +374,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       try { return readdirSync(join(programDir, 'kao')).map(digits).filter(id => id !== null && id <= 620).sort((a, b) => a - b); }
       catch { return []; }
     }));
-    ipcMain.handle('wolong:general-reset', (_event, row) => reply(() => resetOverride(store, row)));
+    ipcMain.handle('wolong:general-reset', (_event, row) => reply(() => { requireGameId(row?.gameId); return resetOverride(store, row); }));
     // 匯入兩條入口：本機 .wolongpack（原生對話框）與服務端下載。兩者都走 importPack，
     // 整包先驗摘要再入庫，升級時清該遊戲存檔；沒有「部分可用」或半批狀態。
     ipcMain.handle('wolong:import-pack-file', async () => {
@@ -373,8 +401,15 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     });
     ipcMain.handle('wolong:engine-upgrade', async () => {
       try {
-        const { client } = engineClient();
+        const { client, base } = engineClient();
         const manifest = await client.engineManifest();
+        const installed = engineVersionInfo(store);
+        // 引擎＝可執行的 JS：升級前必須讓人看見「來源主機 + 新摘要」，不能靜默換掉。
+        const choice = dialog.showMessageBoxSync({ type: 'question', buttons: ['取消', '下載並升級'], defaultId: 0, cancelId: 0,
+          message: '下載並安裝新引擎？',
+          detail: `來源：${new URL(base).host}\n新版本：${manifest.digest.slice(0, 12)}\n目前版本：${installed.short ?? '隨程式附帶'}\n\n`
+            + '升級後需重新啟動；舊引擎仍留在本機，可在設定頁「回到隨程式附帶」。' });
+        if (choice !== 1) return { canceled: true, base };
         const result = await installEngine(store, { manifestBytes: manifest.bytes, publishedAt: manifest.publishedAt, client });
         return { ...result, engine: engineVersionInfo(store), relaunchRequired: !result.reused };
       } catch (error) {
@@ -383,14 +418,20 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       }
     });
     // 刪除本機遊戲包：連同其存檔與武將修改一起移除，並回收不再被引用的 blob。
-    ipcMain.handle('wolong:game-delete', (_event, gameId) => reply(() => deleteGame(store, gameId)));
+    ipcMain.handle('wolong:game-delete', (_event, gameId) => reply(() => deleteGame(store, requireGameId(gameId))));
     // 引擎改動只有重啟才生效（不熱換正在跑的程式樹）。
     ipcMain.handle('wolong:relaunch', () => { app.relaunch(); app.exit(0); return { relaunching: true }; });
+    // 一鍵回滾：清掉 is_current 就回到隨程式附帶的引擎（綠色包裡的 program/）。
+    ipcMain.handle('wolong:engine-rollback', () => reply(() => {
+      const changed = store.prepare('UPDATE program SET is_current = 0 WHERE is_current = 1').run().changes;
+      return { rolledBack: changed > 0, programSource: 'bundled', relaunchRequired: changed > 0 };
+    }));
     ipcMain.handle('wolong:version', () => ({ appVersion: readAppVersion(), electron: process.versions.electron,
-      engine: bundledEngine(engineVersionInfo(store)), programSource: upgraded ? 'downloaded' : 'bundled' }));
+      engine: bundledEngine(engineVersionInfo(store)), programSource: upgraded ? 'downloaded' : 'bundled',
+      canRollback: upgraded }));
     ipcMain.handle('wolong:download-pack', async (_event, gameId) => {
       const { base, insecure } = readServerUrl(store);
-      if (typeof gameId !== 'string' || gameId.length === 0) return { __error: 'gameId required' };
+      if (!isGameId(gameId)) return { __error: 'gameId 格式不正確' };
       // 進度回報：0–85% 下載，85–100% 入庫。設定頁據此畫進度條（不是假動畫）。
       const sender = _event.sender;
       const report = (phase, percent, received = null, total = null) => {
@@ -405,7 +446,8 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         });
         const temp = join(dataDir, 'tmp');
         await mkdir(temp, { recursive: true });
-        const file = join(temp, `${gameId}-${Date.now()}.wolongpack`);
+        // 檔名自己生：不能把渲染端給的字串拼進路徑（`..\` 會讓寫入跑到 data 目錄外）。
+        const file = join(temp, `${randomUUID()}.wolongpack`);
         await writeFile(file, bytes);
         report('import', 90);
         try {

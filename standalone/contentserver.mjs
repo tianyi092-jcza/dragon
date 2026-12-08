@@ -7,6 +7,12 @@ import { contentState, directoryRows } from './store/content.mjs';
 import { sha256Of } from './store/program.mjs';
 
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+// 頁面層 CSP：只允許同源腳本與同源資料，blob:/data: 只給圖片與音訊（開場與玩家資源用 blob URL）。
+// 這條是「惡意內容就算跑起來也帶不走資料」的那道門：connect-src 不含外站。
+const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+  + "media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; "
+  + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'";
+const pageHeaders = type => (type.startsWith('text/html') ? { ...HEADERS, 'content-security-policy': PAGE_CSP } : HEADERS);
 
 const TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -164,11 +170,13 @@ export function createContentServer({ db, readProgramFile, readShellFile = null,
     if (relative.startsWith('shell/')) {
       const shellBytes = readShellFile?.(relative.slice('shell/'.length)) ?? null;
       if (!shellBytes) return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-      return new Response(shellBytes, { status: 200, headers: { ...HEADERS, 'content-type': contentTypeFor(relative) } });
+      const shellType = contentTypeFor(relative);
+      return new Response(shellBytes, { status: 200, headers: { ...pageHeaders(shellType), 'content-type': shellType } });
     }
     const bytes = readProgramFile(relative);
     if (!bytes) return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-    return new Response(bytes, { status: 200, headers: { ...HEADERS, 'content-type': contentTypeFor(relative) } });
+    const type = contentTypeFor(relative);
+    return new Response(bytes, { status: 200, headers: { ...pageHeaders(type), 'content-type': type } });
   }
 
   return Object.freeze({ handle, state, sha256 });

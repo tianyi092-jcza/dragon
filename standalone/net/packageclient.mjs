@@ -12,12 +12,18 @@ const MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
 const digestPattern = /^[a-f0-9]{64}$/;
 const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
 
-/** 伺服器位址正規化：只保留協定＋主機＋前綴路徑，拒絕查詢字串與片段。 */
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+const isLoopback = hostname => LOOPBACK.has(hostname) || /^127\./.test(hostname);
+
+/** 伺服器位址正規化：只保留協定＋主機＋前綴路徑，拒絕查詢字串與片段。
+ *  明文 http 只給本機自架用；遠端一律 https，避免中間人替換引擎／內容。 */
 export function normalizeServerUrl(value) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error('伺服器位址格式不正確'); }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('伺服器位址必須是 http 或 https');
   if (parsed.search || parsed.hash) throw new Error('伺服器位址不可包含查詢字串或片段');
+  if (parsed.username || parsed.password) throw new Error('伺服器位址不可包含帳號密碼');
+  if (parsed.protocol === 'http:' && !isLoopback(parsed.hostname)) throw new Error('http 只允許本機位址（localhost／127.0.0.1），遠端請用 https');
   const base = parsed.href.replace(/\/+$/, '');
   return { base, insecure: parsed.protocol === 'http:' };
 }
@@ -27,11 +33,20 @@ export function createPackageClient({ baseUrl, fetch: transport = globalThis.fet
   if (typeof transport !== 'function') throw new TypeError('fetch required');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000) throw new TypeError('bounded timeout required');
 
+  // 重定向後複查：最終回應必須仍落在同一個 origin（協定＋主機＋埠），
+  // 否則 https→http 或跨主機的重定向就能把信任邊界搬走。
+  function assertSameOrigin(url) {
+    let final;
+    try { final = new URL(url); } catch { throw new Error('伺服器回應位址無法解析'); }
+    if (final.origin !== new URL(base).origin) throw new Error(`伺服器重定向到其他來源（${final.origin}），已拒絕`);
+  }
+
   async function read(url, maxBytes, label) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await transport(url, { signal: controller.signal, redirect: 'follow', cache: 'no-store' });
+      assertSameOrigin(response.url);
       if (!response.ok) throw new Error(`${label} 失敗（HTTP ${response.status}）`);
       const declared = Number(response.headers.get('content-length'));
       if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`${label} 超過大小上限`);
@@ -50,6 +65,7 @@ export function createPackageClient({ baseUrl, fetch: transport = globalThis.fet
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await transport(url, { signal: controller.signal, redirect: 'follow', cache: 'no-store' });
+      assertSameOrigin(response.url);
       if (!response.ok) throw new Error(`${label} 失敗（HTTP ${response.status}）`);
       const declared = Number(response.headers.get('content-length'));
       if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`${label} 超過大小上限`);

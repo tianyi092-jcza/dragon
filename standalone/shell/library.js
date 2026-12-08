@@ -39,6 +39,8 @@ function renderVersions(info) {
     ? `${engine.short}${engine.publishedAt ? `（${String(engine.publishedAt).slice(0, 10)}）` : ''}`
     : '隨程式附帶';
   document.getElementById('program-source').textContent = info.programSource === 'downloaded' ? '已下載的引擎' : '隨程式附帶';
+  // 只有真的下載過引擎才給回滾；隨程式附帶時這顆按鈕沒有意義。
+  document.getElementById('rollback-engine').hidden = info.canRollback !== true;
 }
 
 function renderServer(server) {
@@ -461,6 +463,7 @@ function wire() {
   document.getElementById('save-server').addEventListener('click', async () => {
     const value = document.getElementById('server-url').value.trim();
     const result = await api.library.setServer(value);
+    if (result?.canceled) { status('已取消變更伺服器位址'); return; }
     if (result?.__error) { status(`伺服器位址無效：${result.__error}`, 'error'); return; }
     status(result.insecure ? '已保存（http 明文連線，請只用於自架測試）' : '已保存');
   });
@@ -486,6 +489,13 @@ function wire() {
     if (result?.__error) { status(`匯入失敗：${result.__error}`, 'error'); return; }
     status(result.cleared ? `已更新並清除 ${result.cleared.records} 份存檔` : `已安裝：${result.gameId}`);
     await refreshLibrary();
+  });
+  document.getElementById('rollback-engine').addEventListener('click', async () => {
+    if (!window.confirm('回到隨程式附帶的引擎？需要重新啟動。')) return;
+    const result = await api.engine.rollback();
+    if (result?.__error) { status(`回滾失敗：${result.__error}`, 'error'); return; }
+    status('已回到隨程式附帶的引擎，準備重啟…');
+    await api.engine.relaunch();
   });
   document.getElementById('check-engine').addEventListener('click', async () => {
     status('檢查引擎更新…');
