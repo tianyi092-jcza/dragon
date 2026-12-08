@@ -48,14 +48,35 @@
 本地开发库（`.dragon-analysis/basemaps-dev-store/editor.sqlite`，游戏
 `8c05e6a0-f9ed-4be2-b25a-dd6c57ac4bce`）实测：19 章 / 2432 槽，槽位 `zi` = 0；
 **466 条定义全部有 `zi` 键但值为空字符串**（`zi: ""`），`attachGeneralZi` 回填 0 条。
-即「文本里能搜到 `zi`」只是字段存在，不是有字。因此现在重发只会拿到新 releaseId、让线上存档失效，
-而 `zi` 依旧为空——**必须先由作者在武将库填写字，再发布**。生产库未复核（无授权/无访问）。
+即「文本里能搜到 `zi`」只是字段存在，不是有字。
+
+生产库同口径（容器内 `node:sqlite` 只读复核，2026-12-08）：19 章 / 2432 槽 `zi`=0、466 条定义
+`zi` 全空、已发布 19 章 2432 槽 `zi`=0。故这次重发只是版本号前进，玩家可见数据不变。
+
+## 重发结果（2026-12-08 09:47 UTC，用户明确要求「空跑版本号可以」）
+
+- 走真实 HTTP 链（容器内 `node:http` 显式 `Host: dragon-editor.720108.xyz`，undici/fetch 会丢 Host
+  导致 `ORIGIN_REJECTED`）：`copy/validate` → `copy/submission` → `copy/approve`（admin `tianyi`）。
+- 结果：`ordinal 1.4 → 1.5`、`releaseId c62e67ee-47d8-42ac-96dd-6423fd9b0b9e`、`copyDigest b814e22c…`；
+  `published_packs.revision=1.5`、`published_pack_chapters` 19 行、registry `generation 6`
+  （digest `ee8036e4…`）、分发账本 `6/6/null`。玩家存档按用户要求不做兼容。
+- **单机版对齐**：单机包不再用 `seed-dev`（它只吃单 runtime 根的 v1 发布目录，章节世界是 20 个
+  `runtime-*.json`），改从生产 `GET /play-api/v1/package?game=<gameId>` 取——服务端按在架 release
+  现打并逐 blob 校验：5,672,960 字节、sha256 `c4e2f5f3c86fa5a8e405ea0827ce998305aee257691203e8501d0140207b516f`，
+  重命名 `臥龍傳-重構-1.5.wolongpack` 覆盖旧 1.4 包后 `build_standalone_release --with-packs --zip`：
+  `programDigest 23db0e06…`、1564 档 / 503,626,135 字节、zip 273,710,104 字节。
+- **一致性证据**（1.4 包 vs 1.5 包逐表比对）：`release_chapter` 19 行、`game` 行完全一致；
+  `release_resource` 只有 19 个 `index:<chapter>` 与 19 个 `chapter:<id>:manifest` 换摘要，且这些 JSON
+  仅 `identity`/`releaseId`/`ordinal`/`revision`/`resources`/`assets`/`minimapAssets` 等身份与指针字段不同，
+  章状态字节相同。即网页版与单机版剧本数据同源同内容。
 
 ## 待做（需用户批准）
 
 6. ~~`standalone/tools/build_standalone_release.mjs --with-packs --zip`~~ 已做：先用 VPS 产出的 dist 覆盖本机 `dist/`（见环境坑第 3 条），再打包；`standalone/releases/0.1.0.json` 的 `programDigest` 为 `23db0e06…`（＝线上），1564 档／480.3 MiB、zip 261 MiB、随包《臥龍傳·重構 1.4》。
 7. ~~部署~~ 已做：`publication.env` 三处 pin（`23db0e06…`／`30d71545…`／同 digest 前缀）、nginx 唯一 digest 块指向 `/srv/dragon/dist/`、`rsync -a --delete` 覆盖 1479 档、编辑器镜像 `dragon-editor-publication:water-a3775d0` 重建并 `--force-recreate editor`。镜像内 `verifyInstalledProgram` 对 `30d71545…` 通过；registry `generation 5` 与账本一致；`control/programs/23db0e06….json` 已登记。回滚点见 journal。
-8. **发布《臥龍傳·重構》前必须再向用户确认一次**：会产生新 releaseId，线上玩家现有存档全部失效，版本号前进（1.4 → 1.5）。按上面「关键发现」，建议先补字再发。
+8. ~~发布《臥龍傳·重構》前必须再向用户确认一次~~ 已重发（见上「重发结果」）：用户批准空跑版本号，
+   1.4 → 1.5、`releaseId c62e67ee…`、线上存档按用户要求不兼容；单机包已换成同一 release 的
+   `/play-api/v1/package` 产物。**填字后若要再发，仍须重新确认一次**（同样会换 releaseId、废存档）。
 
 ## 环境坑（务必遵守）
 

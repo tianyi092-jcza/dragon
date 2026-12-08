@@ -1,7 +1,7 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T09:24:42.768Z",
+  "createdAt": "2026-12-08T09:53:44.763Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
@@ -47,7 +47,7 @@
   "includesRuntime": true,
   "runtimeFiles": 20,
   "packs": [
-    "臥龍傳-重構-1.4.wolongpack"
+    "臥龍傳-重構-1.5.wolongpack"
   ],
   "fileCount": 1564,
   "byteLength": 503626135,
@@ -9431,16 +9431,16 @@
       "sha256": "8c1e76b30fd249d2b2890c45f0c337bc19b38096ae3068791bd94c22a65bb313"
     },
     {
-      "path": "臥龍傳-重構-1.4.wolongpack",
+      "path": "臥龍傳-重構-1.5.wolongpack",
       "byteLength": 5672960,
-      "md5": "9f8e10cda285b0b6f34a7f8614ed9cec",
-      "sha256": "4562f48c0f0d0e4b1f4284c0325ff1b84b11829e554416debe9eb679bb92c31a"
+      "md5": "86f53c803148cb384c4afe5f0fe1ce98",
+      "sha256": "c4e2f5f3c86fa5a8e405ea0827ce998305aee257691203e8501d0140207b516f"
     }
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 273698134,
-    "md5": "1bfc41c982d40bfa93cd5cd416619a16",
-    "sha256": "dec6b7a3a6945506f537155d871c7440ee7ec3c7db8f4c2bc48263ba9edacc7b"
+    "byteLength": 273698108,
+    "md5": "97a4b4a527151dce16277764e3768452",
+    "sha256": "8e7ea8494628146e9d8876397a08c160a740aefc120b7e317d855dfcd8ec9713"
   }
 }

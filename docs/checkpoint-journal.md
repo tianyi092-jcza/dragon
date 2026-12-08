@@ -2,6 +2,15 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 最後一次內容重發：《臥龍傳·重構》1.4 → 1.5（2026-12-08 09:47 UTC）
+
+**背景：** P1 字回填上線後用戶要求重發內容（「空跑版本号可以，现要网页版和单机版剧本数据一致就行」）。
+
+- **重發：** 容器內 `node:http`（必須顯式 `Host: dragon-editor.720108.xyz`，fetch/undici 會丟 Host → `ORIGIN_REJECTED`）走真實鏈：`copy/validate` → `copy/submission` → `copy/approve`（admin `tianyi`）。`ordinal 1.4 → 1.5`、`releaseId c62e67ee-47d8-42ac-96dd-6423fd9b0b9e`、`copyDigest b814e22c…`；`published_packs.revision=1.5`、`published_pack_chapters` 19 行、registry `generation 6`（`ee8036e4…`）、分發帳本 `6/6/null`。線上存檔按用戶要求不兼容。
+- **內容不變：** 466 條定義 `zi` 全空、2432 槽 `zi`=0，回填 0 條；玩家可見數據與 1.4 一致。
+- **單機版對齊：** 單機包改從生產 `GET /play-api/v1/package?game=<gameId>` 取（服務端按在架 release 現打並逐 blob 校驗，5,672,960 位元組、sha256 `c4e2f5f3…`），重命名 `臥龍傳-重構-1.5.wolongpack` 覆蓋舊 1.4 包，再 `build_standalone_release --with-packs --zip`：`programDigest 23db0e06…`、1564 檔 / 503,626,135 位元組、zip 273,710,104 位元組。逐表比對兩包：`release_chapter` 19 行與 `game` 完全一致，`release_resource` 只換了 19 個章索引與 19 個章 manifest 摘要（僅 identity／releaseId／ordinal／revision／resources 等身份指針變），章狀態位元組相同。
+- **坑：** `standalone/tools/seed-dev.mjs`／`importRelease` 只吃單 `runtime-*.json` 的 v1 發佈目錄；章節世界一個 release 目錄有 20 個 `runtime-*.json`，不能走 seed-dev，必須走 `/play-api/v1/package`。`publication.env` 的 `EDITOR_DEFAULT_PASSWORD` 已失效（用戶改過密碼），登入需向用戶要當前密碼。
+
 ## 最後一次上線：P1 發佈路徑回填武將「字」（2026-12-08 晚 UTC）
 
 **交付：** 程式 `a3775d0`。玩家靜態換到 `23db0e06…`（`STATIC_RELEASE_SHA256`＝前綴同 digest），`STATIC_SOURCE_SHA256=30d71545…`（因 `gamesource.js` 改動），nginx 唯一 digest 塊改指向 `/srv/dragon/dist/`，`rsync -a --delete` 覆蓋 1479 檔；編輯器重建為 `dragon-editor-publication:water-a3775d0`（`server/public/trialweb.txt` 同步重建，`f131b89c…`），`EDITOR_DEPLOYMENT_ID` 換 tag 後 `compose up -d --force-recreate editor`。玩家容器不需重建（`/srv/dragon/dist` 唯讀 bind mount）。
@@ -11,7 +20,7 @@
 - **坑：** 本機 `prepare_deploy` 的 inventory digest 與 VPS `manual-static-build.sh` **不同**（`autocrlf=true` 給 7 個未宣告 eol 的文字檔補 CRLF：`battle_talk.json`、`road_graph.json`、`intro/scene.html`、`grf/music/playback.json`、`grf/march_markers/manifest.json`、`font/OFL-Oswald.txt` 等）；`sourceTreeDigest` 相同。單機包因此必須用 VPS 產的 dist（本次 tar 拉回本機覆蓋 `dist/` 後再打包），否則 `programDigest` 對不上線上。
 - **單機版：** `standalone/releases/0.1.0.json` 重建（`programDigest 23db0e06…`、1564 檔／480.3 MiB、zip 261 MiB、隨包《臥龍傳·重構 1.4》）。
 - **回滾：** `publication.env.bak-20261208T091641Z`、`dragon-editor.conf.bak-20261208T091641Z`、`.env.bak-20261208T091641Z`；舊鏡像 `dragon-editor-publication:water-2518daa`，舊 digest `c00342cd…`（`/srv/dragon/build/static-a3775d0` 是本次建置目錄）。
-- **未做：** 內容未重發（本地開發庫該遊戲 19 章／2432 槽 `zi`=0、466 條定義全 `zi:""`，重發只會讓線上存檔失效而字仍空）；須先由作者填字。
+- **未做：** ~~內容未重發~~ 已由下一節（1.4 → 1.5）補上；填字後若要再發仍須重新確認（會換 releaseId、廢存檔）。
 
 ## 最後一次上線：開場跳過與第二次啟動加速（2026-12-08 晚）
 
