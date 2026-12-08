@@ -9,8 +9,10 @@ import { sha256Of } from './store/program.mjs';
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 // 頁面層 CSP：只允許同源腳本與同源資料，blob:/data: 只給圖片與音訊（開場與玩家資源用 blob URL）。
 // 這條是「惡意內容就算跑起來也帶不走資料」的那道門：connect-src 不含外站。
+// connect-src 必須含 blob:：章節資源由 playerpack 建成 blob URL 後由引擎 fetch 讀取，
+// 只給 'self' 會在「選章節→確定軍師→載入遊戲」時報 Failed to fetch（2026-12-08 實測）。
 const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-  + "media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; "
+  + "media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self' blob:; "
   + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'";
 const pageHeaders = type => (type.startsWith('text/html') ? { ...HEADERS, 'content-security-policy': PAGE_CSP } : HEADERS);
 

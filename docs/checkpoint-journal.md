@@ -12,6 +12,7 @@
 - **P2-5：** `contentserver` 對 HTML 響應加 CSP：`default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`（開場音樂與玩家資源用 blob URL，故顯式放行 blob:）。這條掐死「惡意引擎外傳資料」的路徑。
 - **驗證：** `scripts-tmp/verify-shell-security.mjs` 25 項全綠（位址策略 8、CSP 頭 8、真實殼 9：外部導航被擋／`window.open` 為 null／非法 gameId 三處被拒／外站 fetch 被 CSP 擋／`canRollback` 存在）；殼 UI 回歸（頭像 48×48、彈窗 620、排序）全綠；`formalGame` 直進遊戲 20 秒 consoleErrors 0、registry 200、19 章。
 - **產物：** `programDigest` 不變（`49e2042d…`，未動引擎樹），單機包重打 zip `272,997,104` 位元組並 `gh release upload --clobber` 覆蓋 `standalone-0.1.0` 的 asset。
+- **迴歸與修復：** CSP 首版 `connect-src 'self'` 擋掉了章節資源的 `blob:` fetch（`playerpack` 把章節資源建成 blob URL，引擎再 fetch）→ 單機版「選章節→確定軍師→載入遊戲」直接 `遊戲無法啟動。Failed to fetch`。改為 `connect-src 'self' blob:` 後，dev Electron 走完 新遊戲→第1章→確定軍師 進入大地圖、`consoleErrors` 0；打包 exe `blob:` fetch 200；zip `272,997,887` 位元組、sha256 `6624988f…` 已覆蓋 Release asset。**教訓：CSP 收緊必須跑「進遊戲」這條最長路徑，光看首頁與 registry 不夠。**
 - **未做（明列）：** `sandbox:true`（需把 `savesadapter.cjs` 打包進 preload bundle，工程量大，暫緩）；引擎升級無「已知良好摘要」白名單（只做確認框＋可回滾）。
 
 ## 最後一次上線：重製後生成頭像並刪除空佔位 149（2026-12-08 11:21 UTC）
