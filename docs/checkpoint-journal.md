@@ -2,6 +2,14 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 最後一次上線：開場跳過與第二次啟動加速（2026-12-08 晚）
+
+**交付：** 玩家靜態換到 `4bfa09c`（`STATIC_RELEASE_SHA256=915b6fde…`、前綴同 digest、`STATIC_SOURCE_SHA256` 仍 `4d4f4274…`），nginx 唯一 digest 塊改指向 `/srv/dragon/dist/`（不再另存建置目錄），`/srv/dragon/build` 清空。
+
+- **兩個真 bug：** ①「看過開場」原本記在 `sessionStorage`，每次重開都是首次 → 22 秒；改走殼的 SQLite `app_state.intro.seen`（`preload.cjs` 的 `wolongShell.intro`，網頁仍用 sessionStorage）。②`intro/app.js` 的 `finish()` 只把時間推到片尾、靠下一幀 `subtitleOpacity` 才 `releaseMenu()`，而跳過後 rAF 已停 → **按跳過選單永遠不出來**；改成 `finish()` 直接 `releaseMenu()`。
+- **量測（打包後的 exe，同一臨時資料目錄）：** 首次啟動 `menuMs=22311`（開場動畫本身 31.55s，選單在片尾才解鎖）；第二次 `menuMs=689`；跳過後 `menuAfterSkip=103ms`。頁面 I/O 不是瓶頸：`DOMContentLoaded=172ms`、`load=173ms`。
+- **坑：** 清理時順手 `rm -rf` 了 nginx alias 指向的建置目錄 → 預覽路徑 404；把 alias 指回 `/srv/dragon/dist/` 並確認 `fake digest=404`。`build/` 現在為空是預期狀態。
+
 ## 最後一次上線：單機版首頁/設定頁與靜態同步（2026-12-08）
 
 **交付：** 玩家靜態換到 `6c58bb0` 的建置（`STATIC_RELEASE_SHA256=48a6e6cd…`、`STATIC_SOURCE_SHA256=4d4f4274…`、前綴 `deployment-assets/static-v1/48a6e6cd…/`），`/srv/dragon/dist` 同步自 `build/static-6c58bb0/dist`（1479 檔），nginx 只留當前 digest 一個別名；編輯器重建為 `dragon-editor-publication:water-6c58bb0`（`server/public/trialweb.txt` 同步重建，`--check` 通過）；玩家容器以同鏡像 `standalone-5242fa4` 重建。

@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T06:51:20.142Z",
+  "createdAt": "2026-12-08T06:59:49.727Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "50cd6cf657b06e394511e86540315bdbecc74ce3791b7a850519a480ba1e8883",
+  "programDigest": "915b6fde8de2e988d1d248f1c077c4a4cb704cc7820990bf037d60ec07da6248",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.4.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503645677,
+  "byteLength": 503645929,
   "files": [
     {
       "path": "LICENSE",
@@ -3612,9 +3612,9 @@
     },
     {
       "path": "program/intro/app.js",
-      "byteLength": 12952,
-      "md5": "030cb5f0810aa65d627e7735ccb56ad4",
-      "sha256": "cca2524c73b0889a34e7f6b7cef81892b1ae452a8494a3dbb4d34bf260310fc7"
+      "byteLength": 13204,
+      "md5": "15cdd8c34da3290da3061fed7b539be4",
+      "sha256": "dc143536547b983d5ad2a1f6e5113e832fee4ab5d90b501644e62cd5a70b9262"
     },
     {
       "path": "program/intro/assets/character-aligned-still.png",
@@ -9091,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "e8dd13773f18ffa1caa75f0863daa758",
-      "sha256": "50cd6cf657b06e394511e86540315bdbecc74ce3791b7a850519a480ba1e8883"
+      "md5": "04fe05def975f304dbdfeba0579d7fb0",
+      "sha256": "915b6fde8de2e988d1d248f1c077c4a4cb704cc7820990bf037d60ec07da6248"
     },
     {
       "path": "program/talk.json",
@@ -9439,8 +9439,8 @@
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 273693962,
-    "md5": "6309e3a35e63958c7239aa24e779adc9",
-    "sha256": "d25d2fb801eff0bf9c98c814bbf7cace962f00fd7537fcb60901e1646d3d75b5"
+    "byteLength": 273694139,
+    "md5": "1ad6a3854a70f22136caa5f05628e2dc",
+    "sha256": "bfe649bea4d62c4a812a7840b38bcf1ad1ffb6d85573898c302419b7ad255f87"
   }
 }

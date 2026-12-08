@@ -262,6 +262,9 @@ export async function mountOpening({ waitForTitle = false } = {}) {
     stopMusic();
     audio.currentTime = 0;
     draw();
+    // 跳過 / 播完都必須真的放行選單：只把時間推到片尾、靠下一幀 subtitleOpacity 觸發的話，
+    // 跳過後 rAF 已停，releaseMenu 永遠不會被叫到（實測 skip 後 8 秒仍不見選單）。
+    releaseMenu();
   }
   function hide() {
     active = false;
