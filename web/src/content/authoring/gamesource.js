@@ -1002,7 +1002,7 @@ function chapterGeneral(game, chapterId, generalIdx) {
   if (!isPlainObject(record)) throw new RangeError(`unknown general: ${generalIdx}`);
   return record;
 }
-const GENERAL_TEXT_FIELDS = ["name", "hao"];
+const GENERAL_TEXT_FIELDS = ["name", "hao", "zi"];
 export function renameGeneral(game, chapterId, generalIdx, values) {
   if (!isPlainObject(values)) throw new TypeError("general values required");
   const keys = Object.keys(values);
@@ -1234,7 +1234,7 @@ export function assignChapterGeneral(game, chapterId, values) {
 export function assignGeneralToChapterState(state, values) {
   if (!isPlainObject(values)) throw new TypeError("general values required");
   const keys = Object.keys(values);
-  if (!keys.length || keys.some(key => !["generalId", "name", "hao", "portrait", "ability", "suicideOnCapture"].includes(key))) throw new RangeError("chapter general allows generalId/name/hao/portrait/ability/suicideOnCapture only");
+  if (!keys.length || keys.some(key => !["generalId", "name", "hao", "zi", "portrait", "ability", "suicideOnCapture"].includes(key))) throw new RangeError("chapter general allows generalId/name/hao/zi/portrait/ability/suicideOnCapture only");
   if (typeof values.generalId !== "string" || !values.generalId) throw new RangeError("general identity required");
   if (typeof values.name !== "string" || !values.name.trim()) throw new RangeError("general name required");
   if (!Number.isInteger(values.portrait) || Object.is(values.portrait, -0) || values.portrait < 0 || values.portrait > 255) throw new RangeError("general portrait 0..255 required");
@@ -1243,7 +1243,7 @@ export function assignGeneralToChapterState(state, values) {
   const slot = generals.find(g => g?.generalId === null || g?.generalId === undefined);
   if (!slot) throw new RangeError("chapter general slots are full (128)");
   if (slot.idx > 126) throw new RangeError("reserved general slot 127 is not assignable");
-  const record = { ...emptyGeneralSlot(slot.idx), generalId: values.generalId, name: values.name.trim(), hao: values.hao ?? "", portrait: values.portrait };
+  const record = { ...emptyGeneralSlot(slot.idx), generalId: values.generalId, name: values.name.trim(), zi: values.zi ?? "", hao: values.hao ?? "", portrait: values.portrait };
   if (values.ability !== undefined) {
     if (!isPlainObject(values.ability)) throw new TypeError("general ability required");
     for (const [field, max] of Object.entries(ABILITY_LIMITS)) {

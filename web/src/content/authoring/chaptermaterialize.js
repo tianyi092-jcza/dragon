@@ -55,7 +55,7 @@ function cityConstant(definition, name, max) {
 const EMPTY_ABILITY = Object.freeze({ siege: 0, field: 0, naval: 0, force: 0, lead: 0, politics: 0 });
 export function emptyGeneralSlot(idx) {
   if (!Number.isInteger(idx) || Object.is(idx, -0) || idx < 0 || idx > 127) throw new RangeError("general slot 0..127 required");
-  return { idx, generalId: null, attr: 0, portrait: 0, name: "", hao: "", ability: { ...EMPTY_ABILITY },
+  return { idx, generalId: null, attr: 0, portrait: 0, name: "", zi: "", hao: "", ability: { ...EMPTY_ABILITY },
     battle_rating: 0, assignment_budget: 0, battle_formation: 0, status: 0, talk_idx: 0,
     captive_flag: 0xff, appear_months: 0, join_faction: null, faction: null, active: false,
     is_monarch: false, specialty_low_bits: "000" };

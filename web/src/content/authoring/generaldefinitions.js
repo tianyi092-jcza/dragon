@@ -292,6 +292,7 @@ function syncChapterSlot(chapter, generalId, included, values) {
     const nativePortrait = portrait <= 255 ? portrait : slot?.portrait ?? 0;
     if (slot) {
       slot.name = values.name;
+      slot.zi = values.zi ?? "";
       slot.hao = values.hao;
       slot.portrait = nativePortrait;
       slot.portraitKey = assetId;
@@ -300,7 +301,7 @@ function syncChapterSlot(chapter, generalId, included, values) {
       slot.attr = values.suicideOnCapture === true ? slot.attr | 0x10 : slot.attr & ~0x10;
       return { ...chapter, state };
     }
-    const assignment = { generalId, name: values.name, hao: values.hao, portrait: nativePortrait };
+    const assignment = { generalId, name: values.name, zi: values.zi ?? "", hao: values.hao, portrait: nativePortrait };
     if (values.ability !== undefined) assignment.ability = values.ability;
     if (values.suicideOnCapture !== undefined) assignment.suicideOnCapture = values.suicideOnCapture;
     const assigned = assignGeneralToChapterState(state, assignment);
