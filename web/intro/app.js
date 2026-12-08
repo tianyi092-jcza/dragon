@@ -27,8 +27,18 @@ export async function mountOpening({ waitForTitle = false } = {}) {
   const asset = (name) => new URL(name, import.meta.url).href;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seen = false;
-  // 單機版（殼）不得使用任何瀏覽器儲存：開場每次都完整播放，見沒見過不落盤。
-  if (globalThis.wolongShell === undefined) {
+  // 單機版（殼）不得使用任何瀏覽器儲存：「看過開場」這筆旗標改存 SQLite（app_state 的 intro.seen），
+  // 由 preload 的 wolongShell.intro 同步讀寫。網頁版行為不變，仍用 sessionStorage。
+  const shellIntro = globalThis.wolongShell?.intro;
+  if (shellIntro !== undefined) {
+    try {
+      seen = shellIntro.seen() === true;
+      if (!seen) shellIntro.markSeen();
+    } catch {
+      /* 殼端旗標不可用：退回首次啟動行為。 */
+      seen = false;
+    }
+  } else {
     try {
       seen = sessionStorage.getItem(SEEN) === "1";
       sessionStorage.setItem(SEEN, "1");

@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T06:40:24.174Z",
+  "createdAt": "2026-12-08T06:51:20.142Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "48a6e6cd9d0551ee1e9bf2265ec1ad0e237cf46165f17980c6535a801f2b05a1",
+  "programDigest": "50cd6cf657b06e394511e86540315bdbecc74ce3791b7a850519a480ba1e8883",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.4.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503643449,
+  "byteLength": 503645677,
   "files": [
     {
       "path": "LICENSE",
@@ -3612,9 +3612,9 @@
     },
     {
       "path": "program/intro/app.js",
-      "byteLength": 12581,
-      "md5": "8b7c7e66f4624b5fd8033491b3a2abe4",
-      "sha256": "f4bb45833fe18a6704a85f11dd911393fc3284f34bdd7af53b995633c062511f"
+      "byteLength": 12952,
+      "md5": "030cb5f0810aa65d627e7735ccb56ad4",
+      "sha256": "cca2524c73b0889a34e7f6b7cef81892b1ae452a8494a3dbb4d34bf260310fc7"
     },
     {
       "path": "program/intro/assets/character-aligned-still.png",
@@ -9091,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "8d43e1e8cc1c0d0e402028dd8b07dbba",
-      "sha256": "48a6e6cd9d0551ee1e9bf2265ec1ad0e237cf46165f17980c6535a801f2b05a1"
+      "md5": "e8dd13773f18ffa1caa75f0863daa758",
+      "sha256": "50cd6cf657b06e394511e86540315bdbecc74ce3791b7a850519a480ba1e8883"
     },
     {
       "path": "program/talk.json",
@@ -9102,15 +9102,15 @@
     },
     {
       "path": "resources/app/README.md",
-      "byteLength": 16453,
-      "md5": "f1f4da7ade791f95fe43498130262a68",
-      "sha256": "faacdbd72305ef2d5f798dc10a6a783db184ae6cbbef3e8eb26f930dbda0210d"
+      "byteLength": 16857,
+      "md5": "342bd82c7f372cad4e583e09e57f42f0",
+      "sha256": "d2cffd752d0acfc20bca44c2466dc97b61e573c50026de7f5e47aede61b04bf1"
     },
     {
       "path": "resources/app/RELEASES.md",
-      "byteLength": 7145,
-      "md5": "5e218200e3487e8ab77f88e94d27c865",
-      "sha256": "de3f804b620b6c9ac21550a3a2fe35e7225eda698b26175e559eef3c57755d3b"
+      "byteLength": 7523,
+      "md5": "69752e133d0fc6479b7fe20b03077ec8",
+      "sha256": "0974ea17ab7d8bdf44ddd40b81f7c361d198f0458620d739afa46cea466785cf"
     },
     {
       "path": "resources/app/assets/wolong-256.png",
@@ -9138,9 +9138,9 @@
     },
     {
       "path": "resources/app/main.js",
-      "byteLength": 23169,
-      "md5": "d2a39c40fe4113e1dd886357e8a9d15a",
-      "sha256": "e231c9bf3f51fa5317057ae0aef86ca60e9692a18aac5752a3ef5f012b88d462"
+      "byteLength": 23885,
+      "md5": "6a4089b85cc0b216be7577942fa4e58e",
+      "sha256": "d46db577a55abe7f61322996b1373bbf2ac6fc7afb743132595b2197a03445ee"
     },
     {
       "path": "resources/app/net/packageclient.mjs",
@@ -9156,9 +9156,9 @@
     },
     {
       "path": "resources/app/preload.cjs",
-      "byteLength": 2932,
-      "md5": "ce0fef773026d90ad6878aa6022855de",
-      "sha256": "a6b5121301c34ec2fe372a3b8fccbd4b29e9a3ce73224f65a31b1afe06d67df7"
+      "byteLength": 3291,
+      "md5": "7fecd5f75a972343437f4fd1f163bc06",
+      "sha256": "1fe09c06ec1a2d49ff2961364c991f45d27d9f77fee187bf3dd19f5b865dc751"
     },
     {
       "path": "resources/app/programtree.mjs",
@@ -9439,8 +9439,8 @@
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 273693036,
-    "md5": "743ca422001ea9746ae832fde4697317",
-    "sha256": "fbd8946bd80454a562c4d30b46e118bd470b4acb902b31e6639a7bd025608c5e"
+    "byteLength": 273693962,
+    "md5": "6309e3a35e63958c7239aa24e779adc9",
+    "sha256": "d25d2fb801eff0bf9c98c814bbf7cace962f00fd7537fcb60901e1646d3d75b5"
   }
 }

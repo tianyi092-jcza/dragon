@@ -10,7 +10,7 @@ import { createContentServer } from './contentserver.mjs';
 import { ensureWritableDataDir, resolveDataDir } from './datadir.mjs';
 import { createDiskProgramTree, resolveProgramDir } from './programtree.mjs';
 import { createPackageClient, normalizeServerUrl } from './net/packageclient.mjs';
-import { openStore } from './store/db.mjs';
+import { openStore, setStateValue, stateValue } from './store/db.mjs';
 import { currentProgram, programAsset, sha256Of } from './store/program.mjs';
 import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
 import { deleteGame } from './store/deletegame.mjs';
@@ -84,6 +84,9 @@ let store = null;
 let saves = null;
 let server = null; // ready 前為 null：未就緒一律 503，不讓例外穿透 protocol handler
 
+// app_state 键：是否已看过开场（单机版不用浏览器存储）。
+const INTRO_SEEN = 'intro.seen';
+
 const unavailable = reason => new Response(JSON.stringify({ error: reason }), {
   status: 503,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -94,8 +97,9 @@ function registerAppProtocol() {
     if (server === null) return unavailable('STORE_UNAVAILABLE');
     if (new URL(request.url).host !== HOST) return new Response('Not Found', { status: 404 });
     try {
+      const started = process.hrtime.bigint();
       const response = await server.handle(request);
-      if (process.env.WOLONG_TRACE) trace(`GET ${new URL(request.url).pathname} -> ${response.status} ${response.headers.get('content-type') ?? ''}`);
+      if (process.env.WOLONG_TRACE) trace(`GET ${new URL(request.url).pathname} -> ${response.status} ${(Number(process.hrtime.bigint() - started) / 1e6).toFixed(1)}ms ${response.headers.get('content-type') ?? ''}`);
       return response;
     } catch (error) {
       log('error', `protocol handler failed: ${error?.stack ?? error}`);
@@ -267,6 +271,16 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     ipcMain.on('wolong:save-tx', (event, payload) => { event.returnValue = reply(() => saves.handle(payload)); });
     ipcMain.on('wolong:save-catalogs', event => { event.returnValue = reply(() => saves.readCatalogs()); });
     // 武將覆蓋（扁平表）：preload 在開機時同步取一次，裝配時由引擎套用。
+    // 開場看過旗標（SQLite app_state）：殼不用 sessionStorage，重開不重播整段動畫。
+    ipcMain.on('wolong:intro-seen', event => {
+      event.returnValue = reply(() => stateValue(store, INTRO_SEEN) === '1');
+    });
+    ipcMain.on('wolong:intro-mark-seen', event => {
+      event.returnValue = reply(() => {
+        if (stateValue(store, INTRO_SEEN) !== '1') setStateValue(store, INTRO_SEEN, '1');
+        return true;
+      });
+    });
     ipcMain.on('wolong:general-overrides', event => {
       event.returnValue = reply(() => {
         const map = {};
