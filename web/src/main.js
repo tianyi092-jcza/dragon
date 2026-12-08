@@ -710,7 +710,20 @@ const app = {
     if (shellAssembly?.overrides) {
       for (const record of this.scenario.generals ?? []) {
         const value = record?.generalId ? shellAssembly.overrides[record.generalId] : undefined;
-        if (value && record.ability) Object.assign(record.ability, value);
+        if (!value) continue;
+        if (value.ability && record.ability) Object.assign(record.ability, value.ability);
+        if (typeof value.zi === 'string') record.zi = value.zi;
+        if (typeof value.hao === 'string') record.hao = value.hao;
+        // 頭像：portraitKey 是資源鍵，255 以內同時寫回原生 byte 欄位。
+        if (typeof value.portrait === 'string') {
+          record.portraitKey = value.portrait;
+          if (/^\d+$/.test(value.portrait) && Number(value.portrait) <= 255) record.portrait = Number(value.portrait);
+        }
+        // 原版 attr bit4 = 勢力被滅被俘時自盡。
+        if (typeof value.suicide === 'boolean') {
+          const attr = record.attr ?? 0;
+          record.attr = value.suicide ? (attr | 0x10) : (attr & ~0x10);
+        }
       }
     }
     // 1B12 advisor removal / 1B29 diplomacy precede 1BE9→533D→55A6.

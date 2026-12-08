@@ -135,6 +135,14 @@ webserver／`editor-ui/`／`server/` 本來就不進包。
 包根另放當前上架 `.wolongpack`，首次啟動（`game` 表為空）自動匯入，所以單機版開箱就有劇本可玩。
 殼內**完全不使用瀏覽器儲存**：開場的 sessionStorage 標記只在網頁版生效。
 
+## 武將編輯（與編輯器武將管理對齊）
+
+- 列：頭像／姓名／字／號／被俘自盡／攻城／野戰／水戰／武力／統率／政治／操作；**姓名不可改**（原版名將姓名屬不可變內容）。
+- 頭像庫：隨引擎樹的 `kao/*.png`（621 張，0..620），列表頁直接取 `/kao/<id>.png`；引擎下載過就從 `program_file` 列。
+- 覆蓋層 `general_override` 自 v5 起含 `zi/hao/portrait_id/portrait_key/suicide`；可空＝繼承章節原值，恢復原始＝刪行。
+- 裝配時由 `web/src/main.js` 的殼分支套用：能力、字、號、頭像（`portraitKey`，≤255 同時寫回原生 byte）、`attr` bit4（自盡旗標）。
+- 字目前不在發佈資料（章節 JSON 只有 `name`/`hao`），欄位已預留，遊戲內暫時不會顯示。
+
 ## 我的遊戲庫（殼自己的頁面）
 
 `shell/library.html|js|css` 由 `contentserver` 的 `/shell/` 前綴提供，不進程式樹、不影響 programDigest。

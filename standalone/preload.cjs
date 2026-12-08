@@ -54,6 +54,8 @@ const generals = Object.freeze({
   list: gameId => ipcRenderer.invoke('wolong:generals-list', gameId),
   save: row => ipcRenderer.invoke('wolong:general-save', row),
   reset: row => ipcRenderer.invoke('wolong:general-reset', row),
+  // 共用頭像庫（隨引擎樹的 kao/<id>.png，0..620）
+  portraits: () => ipcRenderer.invoke('wolong:portraits'),
 });
 
 contextBridge.exposeInMainWorld('wolongShell', Object.freeze({

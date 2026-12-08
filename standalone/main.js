@@ -283,10 +283,16 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     });
     ipcMain.on('wolong:general-overrides', event => {
       event.returnValue = reply(() => {
+        // 扁平表：generalId（本身含遊戲前綴）→ 覆蓋欄位；只帶有覆蓋的鍵，其餘繼承章節原值。
         const map = {};
-        for (const row of store.prepare('SELECT game_id, general_id, force, lead, politics, siege, field, naval FROM general_override').all()) {
-          map[row.general_id] = { force: row.force, lead: row.lead, politics: row.politics,
-            siege: row.siege, field: row.field, naval: row.naval };
+        for (const row of store.prepare(`SELECT general_id, force, lead, politics, siege, field, naval, zi, hao, portrait_key, suicide
+          FROM general_override`).all()) {
+          map[row.general_id] = { ability: { force: row.force, lead: row.lead, politics: row.politics,
+            siege: row.siege, field: row.field, naval: row.naval } };
+          if (row.zi !== null) map[row.general_id].zi = row.zi;
+          if (row.hao !== null) map[row.general_id].hao = row.hao;
+          if (row.portrait_key !== null) map[row.general_id].portrait = row.portrait_key;
+          if (row.suicide !== null) map[row.general_id].suicide = row.suicide === 1;
         }
         return map;
       });
@@ -329,6 +335,17 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       generals: readGeneralArchive(store, gameId), overrides: listOverrides(store, gameId),
     })));
     ipcMain.handle('wolong:general-save', (_event, row) => reply(() => saveOverride(store, row)));
+    // 頭像庫：隨引擎樹的 kao/<id>.png（0..620）。引擎下載過就從庫裡列，否則掃隨包目錄。
+    ipcMain.handle('wolong:portraits', () => reply(() => {
+      const digits = name => { const match = /^(\d+)\.png$/.exec(name); return match === null ? null : Number(match[1]); };
+      if (upgraded) {
+        const digest = currentProgram(store).digest;
+        return store.prepare("SELECT path FROM program_file WHERE digest = ? AND path LIKE 'kao/%.png'").all(digest)
+          .map(row => digits(row.path.slice('kao/'.length))).filter(id => id !== null && id <= 620).sort((a, b) => a - b);
+      }
+      try { return readdirSync(join(programDir, 'kao')).map(digits).filter(id => id !== null && id <= 620).sort((a, b) => a - b); }
+      catch { return []; }
+    }));
     ipcMain.handle('wolong:general-reset', (_event, row) => reply(() => resetOverride(store, row)));
     // 匯入兩條入口：本機 .wolongpack（原生對話框）與服務端下載。兩者都走 importPack，
     // 整包先驗摘要再入庫，升級時清該遊戲存檔；沒有「部分可用」或半批狀態。

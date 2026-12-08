@@ -52,13 +52,18 @@
     <div class="server-row">
       <select id="general-game"></select>
       <button type="button" id="load-generals">載入</button>
-      <input type="search" id="general-filter" placeholder="輸入姓名或編號篩選">
+      <input type="search" id="general-filter" maxlength="20" placeholder="輸入姓名篩選">
     </div>
     <p class="hint" id="generals-count">先選遊戲再按「載入」；修改只影響之後的新開局，既有存檔不受影響。</p>
-    <table class="generals">
-      <thead><tr><th>姓名</th><th>編號</th><th>武力</th><th>統率</th><th>政治</th><th>攻城</th><th>野戰</th><th>水戰</th><th>狀態</th><th>操作</th></tr></thead>
-      <tbody id="generals"></tbody>
-    </table>
+    <div class="table-scroll">
+      <table class="generals">
+        <thead><tr>
+          <th class="portrait-head">頭像</th><th>姓名</th><th>字</th><th>號</th><th title="勢力被滅被俘時自盡">被俘自盡</th>
+          <th>攻城</th><th>野戰</th><th>水戰</th><th>武力</th><th>統率</th><th>政治</th><th>操作</th>
+        </tr></thead>
+        <tbody id="generals"></tbody>
+      </table>
+    </div>
   </section>
 </main>
 
@@ -71,6 +76,16 @@
     <div class="modal-actions">
       <button type="button" id="modal-cancel">取消</button>
       <button type="button" id="modal-ok" class="primary">確定</button>
+    </div>
+  </div>
+</div>
+
+<div id="portrait-modal" class="modal" hidden>
+  <div class="modal-card portrait-card" role="dialog" aria-modal="true" aria-labelledby="portrait-title">
+    <h2 id="portrait-title">選擇頭像</h2>
+    <div id="portrait-grid" class="portrait-grid"></div>
+    <div class="modal-actions">
+      <button type="button" id="portrait-close">取消</button>
     </div>
   </div>
 </div>

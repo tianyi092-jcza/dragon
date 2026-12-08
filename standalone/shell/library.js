@@ -10,7 +10,7 @@ const el = (tag, props = {}, ...children) => {
 };
 const state = {
   library: null, tab: 'server',
-  generals: [], overrides: new Map(), gameId: null, gameName: '',
+  generals: [], overrides: new Map(), portraits: [], gameId: null, gameName: '',
   editing: new Set(), drafts: new Map(),
 };
 
@@ -259,17 +259,49 @@ function fillGeneralGames() {
   select.value = installed.some(row => row.gameId === current) ? current : installed[0]?.gameId ?? '';
 }
 
-const FIELDS = [['force', 255], ['lead', 255], ['politics', 255], ['siege', 15], ['field', 15], ['naval', 15]];
+const FIELDS = [['siege', 15], ['field', 15], ['naval', 15], ['force', 255], ['lead', 255], ['politics', 255]];
 
-function abilityInputs(ability, editing, general) {
+// 顯示/編輯用的有效值：覆蓋層 → 章節原值。字目前尚未進入發佈資料，原值多為空字串。
+function effective(general) {
+  const override = state.overrides.get(general.generalId);
+  return {
+    ability: { ...(override?.ability ?? general.ability) },
+    zi: override?.zi ?? general.zi ?? '',
+    hao: override?.hao ?? general.hao ?? '',
+    portrait: override?.portraitKey ?? general.portrait ?? null,
+    suicide: override?.suicide ?? general.suicide ?? false,
+  };
+}
+
+const draftOf = general => state.drafts.get(general.generalId) ?? effective(general);
+
+function portraitImage(id, size = 32) {
+  if (id === null || id === undefined || id === '') return el('span', { className: 'portrait-empty', textContent: '—' });
+  return el('img', { className: 'portrait', src: `/kao/${id}.png`, width: String(size), height: String(size), alt: '', loading: 'lazy' });
+}
+
+function textCell(general, field, editing, max) {
+  const value = draftOf(general)[field];
+  if (!editing) return el('td', { textContent: value });
+  const input = el('input', { type: 'text', value, maxLength: String(max), className: 'text-field' });
+  input.addEventListener('input', () => {
+    const draft = { ...draftOf(general) };
+    draft[field] = input.value;
+    input.classList.toggle('invalid', input.value.trim().length > max);
+    state.drafts.set(general.generalId, draft);
+  });
+  return el('td', {}, input);
+}
+
+function abilityInputs(general, editing) {
   const cells = [];
   for (const [field, max] of FIELDS) {
-    const input = el('input', { type: 'number', min: '0', max: String(max), value: String(ability?.[field] ?? 0), className: 'ability' });
+    const input = el('input', { type: 'number', min: '0', max: String(max), value: String(draftOf(general).ability[field] ?? 0), className: 'ability' });
     input.disabled = !editing;
     if (editing) input.addEventListener('input', () => {
-      const draft = state.drafts.get(general.generalId) ?? { ...ability };
-      draft[field] = Number(input.value);
-      input.classList.toggle('invalid', !Number.isInteger(draft[field]) || draft[field] < 0 || draft[field] > max);
+      const draft = { ...draftOf(general) };
+      draft.ability = { ...draft.ability, [field]: Number(input.value) };
+      input.classList.toggle('invalid', !Number.isInteger(draft.ability[field]) || draft.ability[field] < 0 || draft.ability[field] > max);
       state.drafts.set(general.generalId, draft);
     });
     cells.push(el('td', {}, input));
@@ -283,16 +315,16 @@ function renderGenerals() {
   const filter = document.getElementById('general-filter').value.trim();
   let shown = 0;
   for (const general of state.generals) {
-    if (filter && !general.name.includes(filter) && !general.generalId.includes(filter)) continue;
+    if (filter && !general.name.includes(filter)) continue;
     shown++;
     const override = state.overrides.get(general.generalId);
     const editing = state.editing.has(general.generalId);
-    const ability = editing ? state.drafts.get(general.generalId) ?? override ?? general.ability : override ?? general.ability;
+    const draft = draftOf(general);
     const actions = el('td', { className: 'row-actions' });
     if (!editing) {
       actions.append(el('button', { type: 'button', textContent: '編輯', onclick: () => {
         state.editing.add(general.generalId);
-        state.drafts.set(general.generalId, { ...(override ?? general.ability) });
+        state.drafts.set(general.generalId, effective(general));
         renderGenerals();
       } }));
     } else {
@@ -305,17 +337,59 @@ function renderGenerals() {
       if (override !== undefined) actions.append(el('button', { type: 'button', textContent: '恢復原始',
         onclick: () => void resetGeneral(general) }));
     }
+    const portrait = el('td', { className: 'portrait-cell' }, portraitImage(draft.portrait));
+    if (editing) {
+      const pick = el('button', { type: 'button', className: 'link', textContent: '更換',
+        onclick: () => openPortraitPicker(general) });
+      portrait.append(pick);
+    }
+    const suicide = el('input', { type: 'checkbox' });
+    suicide.checked = draft.suicide === true;
+    suicide.disabled = !editing;
+    if (editing) suicide.addEventListener('change', () => {
+      const next = { ...draftOf(general), suicide: suicide.checked };
+      state.drafts.set(general.generalId, next);
+    });
     body.append(el('tr', { className: editing ? 'editing' : '' },
-      el('td', { textContent: general.name }),
-      el('td', { className: 'id', textContent: general.generalId.split('#').at(-1).slice(0, 18) }),
-      ...abilityInputs(ability, editing, general),
-      el('td', { className: override ? 'tag' : 'tag muted', textContent: override ? '已修改' : '原始' }),
+      portrait,
+      el('td', { className: override ? 'name edited' : 'name', title: override ? '本機已修改' : '', textContent: general.name }),
+      textCell(general, 'zi', editing, 8),
+      textCell(general, 'hao', editing, 8),
+      el('td', {}, suicide),
+      ...abilityInputs(general, editing),
       actions));
   }
   const total = state.generals.length;
   document.getElementById('generals-count').textContent = total === 0
     ? '先選遊戲再按「載入」；修改只影響之後的新開局，既有存檔不受影響。'
     : `共 ${total} 名武將${filter ? `（顯示 ${shown} 名）` : ''}；修改只影響之後的新開局，既有存檔不受影響。`;
+}
+
+async function openPortraitPicker(general) {
+  if (state.portraits.length === 0) {
+    const ids = await api.generals.portraits();
+    state.portraits = Array.isArray(ids) ? ids : [];
+  }
+  const grid = document.getElementById('portrait-grid');
+  grid.textContent = '';
+  const current = draftOf(general).portrait;
+  for (const id of state.portraits) {
+    const button = el('button', { type: 'button', className: String(id) === String(current) ? 'portrait-option current' : 'portrait-option' },
+      portraitImage(id, 48), el('span', { textContent: String(id) }));
+    button.addEventListener('click', () => {
+      const draft = { ...draftOf(general), portrait: String(id) };
+      state.drafts.set(general.generalId, draft);
+      closePortraitPicker();
+      renderGenerals();
+    });
+    grid.append(button);
+  }
+  document.getElementById('portrait-title').textContent = `選擇頭像：${general.name}（共 ${state.portraits.length} 張）`;
+  document.getElementById('portrait-modal').hidden = false;
+}
+
+function closePortraitPicker() {
+  document.getElementById('portrait-modal').hidden = true;
 }
 
 async function loadGenerals(gameId, name) {
@@ -325,7 +399,7 @@ async function loadGenerals(gameId, name) {
   state.gameId = gameId;
   state.gameName = name;
   state.generals = result.generals;
-  state.overrides = new Map(result.overrides.map(row => [row.generalId, row.ability]));
+  state.overrides = new Map(result.overrides.map(row => [row.generalId, row]));
   state.editing.clear();
   state.drafts.clear();
   renderGenerals();
@@ -333,11 +407,16 @@ async function loadGenerals(gameId, name) {
 }
 
 async function saveGeneral(general) {
-  const ability = state.drafts.get(general.generalId);
-  if (ability === undefined) { status('沒有變更'); return; }
-  const result = await api.generals.save({ gameId: state.gameId, generalId: general.generalId, ability });
+  const draft = state.drafts.get(general.generalId);
+  if (draft === undefined) { status('沒有變更'); return; }
+  const result = await api.generals.save({ gameId: state.gameId, generalId: general.generalId,
+    ability: draft.ability, zi: draft.zi, hao: draft.hao, portrait: draft.portrait, suicide: draft.suicide === true });
   if (result?.__error) { status(`保存失敗：${result.__error}`, 'error'); return; }
-  state.overrides.set(general.generalId, result.ability);
+  state.overrides.set(general.generalId, {
+    generalId: general.generalId, ability: result.ability, zi: result.zi, hao: result.hao,
+    portraitId: result.portraitId, portraitKey: result.portraitKey,
+    suicide: result.suicide === null ? null : result.suicide === 1,
+  });
   state.editing.delete(general.generalId);
   state.drafts.delete(general.generalId);
   status(`已保存 ${general.name}`);
@@ -380,6 +459,7 @@ function wire() {
     renderGames();
     fillGeneralGames();
   });
+  document.getElementById('portrait-close').addEventListener('click', closePortraitPicker);
   document.getElementById('import-pack').addEventListener('click', async () => {
     const result = await api.packs.importFromFile();
     if (result?.canceled) { status('已取消匯入'); return; }

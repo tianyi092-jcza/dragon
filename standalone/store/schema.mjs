@@ -136,4 +136,13 @@ export const migrations = [
     PRIMARY KEY (game_id, general_id)
   );
   `,
+  // v5：武將覆蓋層補上「檔案級」的其他欄位。可空＝繼承原值，避免舊列被迫回填。
+  //   zi/hao      字、號（字目前尚未進入發佈資料，保留欄位以便日後補上）
+  //   portrait_id 頭像資產 id（0..620）；portrait_key 為字串形式的資源鍵
+  //   suicide     勢力被滅被俘時是否自盡（原版 attr bit4）
+  `ALTER TABLE general_override ADD COLUMN zi TEXT;
+   ALTER TABLE general_override ADD COLUMN hao TEXT;
+   ALTER TABLE general_override ADD COLUMN portrait_id INTEGER CHECK (portrait_id IS NULL OR portrait_id BETWEEN 0 AND 620);
+   ALTER TABLE general_override ADD COLUMN portrait_key TEXT;
+   ALTER TABLE general_override ADD COLUMN suicide INTEGER CHECK (suicide IS NULL OR suicide IN (0, 1));`,
 ];

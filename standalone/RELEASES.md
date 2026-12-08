@@ -42,6 +42,7 @@
 | 網頁回歸 | `node tools/verify_player_restore_browser.mjs` | 38 checks 通過 |
 | `.sav` 匯入匯出 | `node --test tools/verify_game_save_exchange.mjs` | 1/1（20 份真實快照編碼→解碼→導入新庫、20 組負控制） |
 | 殼端到端 | `WOLONG_SMOKE=1 … electron main.js` | 章節窗渲染、存檔寫讀刪、整包下載入庫、引擎升級 1478 檔 4.46s |
+| 武將編輯 | 殼內實測（dev 庫複本） | 列 = 頭像/姓名/字/號/被俘自盡/攻城/野戰/水戰/武力/統率/政治/操作；621 張頭像可選；保存後 `zi=子義 hao=阿瞞 portraitId=7 suicide=false` 落庫；搜尋框 164px（20ch）；列表高 694/960 自適應 |
 | 列表 UI | `node tools/verify-library-ui.mjs` | 偽造本機 1.3 → 列表出現「升級」→ 確認文案含「丟失…進度與武將屬性」→ 進度 2→85→86→100 → 「升級成功…（已清除 0 份存檔、1 項武將修改）」→ 列變 1.4 已安裝只剩「刪除」→ 刪除確認 → 列回到「未安裝／下載」、頁腳 0 款、DB game=0 |
 | 綠色包 zip | `node tools/build_standalone_release.mjs --zip`（tar.exe） | 1596 檔 / 475.0 MiB → zip 260 MiB，清單寫入雙摘要 |
 | zip 解壓實啟 | `tar.exe -x -f releases/wolong-0.1.0.zip` 到全新目錄 | `isPackaged=true`、`programTreeLoaded=true`、`origin=app://wolong`、載入「我的遊戲庫」、consoleErrors 空、exit 0 |
