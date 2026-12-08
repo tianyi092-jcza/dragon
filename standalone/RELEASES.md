@@ -42,6 +42,7 @@
 | 真實服務端三端點 | `node tools/verify_standalone_endpoints.mjs` | 19 項：engine 摘要＝dist 清單、object 白名單內命中／外 404、package 產包逐 blob 覆驗後可入庫（v1 與 v2 皆走同一支） |
 | 真實伺服器全鏈路 | `node tools/verify-live-server.mjs` | https://dragon.720108.xyz：列目錄→下載 5.67MB 包（1.4／19 章／2335 資源）→入庫→開局裝配（128 武將／195 據點／16 勢力）、consoleErrors 空 |
 | 真實引擎升級 | 同一支（`shell.engine.upgrade`） | 1506 檔 141MB 下載後 installed=`34b9cf27…`、source=server、pending=false |
+| `.sav` 殼內往返 | `node tools/verify-sav-exchange.mjs` | 開新局→存槽 1（SQLite）→備份頁匯出 524,105B→匯入另存新槽→目錄 1→2、同章節同寫入修訂 |
 | 55A6 時機 | `node tools/verify-shell-rating.mjs` | 真發布資料開新局→存檔（殼 SQLite 後端 `saved: local`）→讀檔；兩次裝配各 123 名活動武將（attr≥0x80、排除 127）載入值＝哨兵重算值，無不符 |
 
 尚未驗證（缺口，不在本輪宣稱之內）：

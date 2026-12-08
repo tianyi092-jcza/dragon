@@ -116,6 +116,15 @@ preload 在頁面載入時同步取一份扁平表，引擎在裝配完成後套
 內容：應用／引擎版本 + 檢查更新（自動 relaunch）、伺服器位址（http 會顯示明碼警告）、
 遊戲列表（伺服器版本／本機版本／狀態／開始遊戲／更新）、匯入遊戲包、武將編輯器。
 
+## `.sav` 備份頁在殼內
+
+`web/saves.html`（`src/tools/savemanager.js`）原本直接 `createGameSaveStore({getIndexedDB})`，
+在殼裡會繞過 SQLite 寫進 Chromium IndexedDB。現在它走共用選擇點 `openPlayerSaveStore(gameId)`
+（`src/player/saveadapter.js`），並與正式入口同一組 `mapExtent: true`／非退場勢力參數——
+少了這兩個參數，單格擴展（grid）發佈在備份頁會載不進來。
+
+驗證：`node tools/verify-sav-exchange.mjs`（開新局存檔 → 備份頁匯出 → 匯入新槽）。
+
 ## 應用圖示（原版羽扇）
 
 `assets/wolong.ico`（16/24/32/48/64/128/256 多尺寸）與 `assets/wolong-256.png` 由

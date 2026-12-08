@@ -48,7 +48,9 @@ export function mountFormalBackup({ root, reader, createStore, compilerRevision,
     owner.pack = pack;
     const latest = await reader.status(preview.selection.gameId); current();
     if (!latest.listed || latest.releaseId !== preview.selection.releaseId || latest.ordinal !== preview.selection.ordinal) throw new Error('backup release changed');
-    const environment = createPlayerEnvironment(owner.pack, { playerFaction: owner.pack.chapter.factions[0].idx });
+    // 與正式入口同一組參數：mapExtent 才能載入單格擴展（grid）發佈；退場勢力不能當登場玩家。
+    const faction = owner.pack.chapter.factions.find(row => row.retired !== true) ?? owner.pack.chapter.factions[0];
+    const environment = createPlayerEnvironment(owner.pack, { mapExtent: true, playerFaction: faction.idx });
     const guarded = { ...environment, assertCurrent() { current(); environment.assertCurrent(); } };
     const store = createStore(preview.selection.gameId);
     return { saves: createPlayerSaveStore({ environment: guarded, store }), store };

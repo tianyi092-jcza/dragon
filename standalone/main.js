@@ -127,6 +127,12 @@ async function smoke(win) {
   win.webContents.on('console-message', event => {
     if (event.level === 'error') consoleErrors.push(String(event.message).slice(0, 300));
   });
+  const smokeUrl = process.env.WOLONG_SMOKE_URL;
+  if (smokeUrl) {
+    // 冒煙驗證可載入任意程式樹頁面（例如 /saves.html 的 .sav 備份頁）。
+    await win.loadURL(`${SCHEME}://${HOST}${smokeUrl}`);
+    await new Promise(done => setTimeout(done, Number(process.env.WOLONG_SMOKE_WAIT ?? 4000)));
+  }
   const gameId = process.env.WOLONG_SMOKE_GAME;
   if (gameId) {
     // 正式入口：?formalGame=<id>&mode=new 直接走「新遊戲」裝配，不經標題選單點擊。
@@ -135,13 +141,15 @@ async function smoke(win) {
   }
   const probe = await win.webContents.executeJavaScript(`(async () => {
     const response = await fetch('/play-api/v1/registry', { cache: 'no-store' });
-    const value = await response.json();
+    const raw = await response.text();
+    let value = {}, registryError = null;
+    try { value = JSON.parse(raw); } catch { registryError = raw.slice(0, 80); }
     const canvas = document.querySelector('canvas');
     return { origin: location.origin, href: location.href, title: document.title, canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
       status: response.status, contentType: response.headers.get('content-type'),
       directory: (value.directory || []).map(row => ({ gameId: row.gameId, name: row.name, ordinal: row.ordinal, chapters: row.chapters.length })),
       announcements: Array.isArray(value.announcements) ? value.announcements.length : -1,
-      announcementsError: value.announcementsError ?? null, generation: value.generation ?? null,
+      announcementsError: value.announcementsError ?? null, generation: value.generation ?? null, registryError,
       failureCard: !!document.querySelector('.player-public-failure'),
       catalogs: document.querySelectorAll('.player-public-catalog').length,
       buttons: [...document.querySelectorAll('button')].map(node => (node.id ? '#' + node.id + ':' : '') + (node.textContent || '').trim()).slice(0, 24),
@@ -188,7 +196,10 @@ async function smoke(win) {
   // 打包後的 GUI 程式沒有 stdout，煙霧結果同時落到 data/smoke.json。
   try { appendFileSync(join(dataDir, 'smoke.json'), JSON.stringify(report) + '\n'); } catch { /* 日誌非必要 */ }
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
-  app.quit();
+  // 煙霧驗證常常停在對局中：正常關窗會走遊戲自己的退出確認（需要點擊），
+  // 所以煙霧路徑直接銷毀視窗再結束，不讓驗證腳本被那個對話框鎖住。
+  win.destroy();
+  app.exit(0);
 }
 
 if (!SMOKE && !app.requestSingleInstanceLock()) {
