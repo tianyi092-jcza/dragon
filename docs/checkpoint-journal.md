@@ -2,6 +2,15 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 最後一次上線：單機版首頁/設定頁與靜態同步（2026-12-08）
+
+**交付：** 玩家靜態換到 `6c58bb0` 的建置（`STATIC_RELEASE_SHA256=48a6e6cd…`、`STATIC_SOURCE_SHA256=4d4f4274…`、前綴 `deployment-assets/static-v1/48a6e6cd…/`），`/srv/dragon/dist` 同步自 `build/static-6c58bb0/dist`（1479 檔），nginx 只留當前 digest 一個別名；編輯器重建為 `dragon-editor-publication:water-6c58bb0`（`server/public/trialweb.txt` 同步重建，`--check` 通過）；玩家容器以同鏡像 `standalone-5242fa4` 重建。
+
+- **內容：** 單機版首頁改回網頁版首頁（書法開場 + 地圖 + 通知 + 本地已裝劇本下拉），右側「!」在殼內換成齒輪進「設定」；設定頁三頁籤（伺服器／遊戲列表／武將編輯）。網頁版行為不變（`playercatalog.js` 的殼分支、`intro/app.js` 的 seen 標記皆以 `globalThis.wolongShell` 門控）。
+- **坑：換掉被 bind mount 的目錄等於拔掉容器的根。** `rm -rf /srv/dragon/dist` 再 `cp -a` 之後，容器仍指著已刪 inode，站點 404（`static-release.json` 取到空檔雜湊）；重建 player 容器後恢復。之後改 dist 要覆蓋內容（rsync/tar 解到同一 inode）或同步重建容器。
+- **驗證：** 公網 `player 200`、`static-release.json` sha `48a6e6cd…`、`registry 200`、`editor 200`（容器日誌 `started` + `distribution-idle`）；線上 `src/player/playercatalog.js` 已含殼分支。單機綠色包 `build/wolong-0.1.0`（1563 檔 / 480 MiB / zip 261MB）`programDigest` 同為 `48a6e6cd…`，隨包附《臥龍傳·重構 1.4》。
+- **回退：** 編輯器 `EDITOR_DEPLOYMENT_ID=water-f6c770d`（鏡像本次已清，需重建）；靜態用 `publication.env.bak-*` 與 `dragon-editor.conf.bak-*`（各一份最新）。
+
 ## 最後一次上線：靜態重新部署與編輯器重建（2026-12-07）
 
 **交付：** 玩家靜態 dist 換成 `99ddfc0` 的建置（`STATIC_RELEASE_SHA256=bc8fec2e…`、`STATIC_SOURCE_SHA256=7048317d…`、前綴 `deployment-assets/static-v1/bc8fec2e…/`），nginx 追一個 digest location，`/srv/dragon/dist` 同步該建置（舊 dist 備份 `dist.live-before-99ddfc0`）。編輯器重建為 `dragon-editor-publication:water-f6c770d`（`f6c770d`），玩家容器 `standalone-5242fa4` 未重啟。
