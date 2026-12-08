@@ -12,7 +12,7 @@ import { fail } from './security.js';
 import { FIXED_TEMPLATE_PROFILE } from './copyprofile.js';
 import { isOriginalBounds, isSupportedMapExtent } from '../web/src/content/authoring/mapextent.js';
 import { collectPortraitIds } from './portraits.js';
-import { attachCityRegions } from '../web/src/content/authoring/gamesource.js';
+import { attachCityRegions, attachGeneralZi } from '../web/src/content/authoring/gamesource.js';
 import { cityViewGaps } from './trials.js';
 import { MINIMAP_SIZES, renderMinimapPixels } from '../web/src/content/authoring/minimap.js';
 import { encodePNG } from './pngio.js';
@@ -178,6 +178,9 @@ export class PublishedPacks {
         if (chapter.number !== undefined) states[chapterId].chapterNumber = chapter.number;
       }
     }
+    // 字回填（Web 展示用）：遊戲級定義層 zi 落各章槽位；槽位自帶 zi 時保留章內
+    // 覆蓋語義不覆蓋。只改發布快照，不動生產庫原始 JSON。
+    attachGeneralZi(states, game.generals);
     const payloads = {
       terrain: Buffer.from(compiled.terrainBytes),
       roadGraph: Buffer.from(JSON.stringify(compiled.roadGraph)),

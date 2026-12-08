@@ -2,6 +2,16 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 待上線：發佈路徑回填武將「字」（2026-12-09）
+
+**範圍：** 只改發布編譯與其單測；未部署、未重發內容。交接細節見[p1-zi-handoff](p1-zi-handoff.md)。
+
+- `web/src/content/authoring/gamesource.js` 新增 `attachGeneralZi(states, generals)`（純函式，槽位自帶 `zi` 不覆蓋），`server/playpacks.js` 的 `PublishedPacks.prepare()` 在 `JSON.stringify` 前呼叫；三條入口（正式發佈／章節候選／預覽）都經此點。只改發布快照，不動生產庫原始 JSON。
+- 新測 `tools/verify_general_zi_publish.mjs`（3 項）綠；`verify_city_region_card`、`verify_publish_triplets`、`verify_chapter_world_packs 8c05e6a0-…` 綠。
+- 重建：`trialweb.txt`（300 檔 `f131b89c…`，trialapp/playapp 未變）、`dist`（`static-release` `2577cd7a…`、source tree `30d71545…`、1479 檔）、`standalone/data/wolong.db`（program digest 同 `2577cd7a…`）。
+- **未跑：** `build_standalone_release --with-packs --zip`（會寫入未部署的 `programDigest` 並打包舊 pack）、部署、內容重發。
+- **證據：** 本地開發庫該遊戲 19 章／2432 槽 `zi` = 0；466 條定義全部 `zi: ""`（欄位存在但無值），回填 0 條 → 現在重發只會讓線上存檔全失效而字仍為空。需先由作者填字再發；生產庫未複核。
+
 ## 最後一次上線：開場跳過與第二次啟動加速（2026-12-08 晚）
 
 **交付：** 玩家靜態換到 `4bfa09c`（`STATIC_RELEASE_SHA256=915b6fde…`、前綴同 digest、`STATIC_SOURCE_SHA256` 仍 `4d4f4274…`），nginx 唯一 digest 塊改指向 `/srv/dragon/dist/`（不再另存建置目錄），`/srv/dragon/build` 清空。

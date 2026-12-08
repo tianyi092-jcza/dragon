@@ -768,6 +768,27 @@ export function attachCityRegions(states, cities) {
   }
   return updated;
 }
+// 字回填（Web 展示用）：字只存在游戏级武将定义（game.generals[id].zi），章节槽位
+// 历史数据没有；发布编译前按 generalId 把定义层 zi 落到各章槽位。槽位自带 zi 时
+// 保留章内覆盖语义（不覆盖）；无定义、无 zi 或非字符串一律不动。纯展示栏位，不
+// 进规则门，也不改生产库原始 JSON。
+export function attachGeneralZi(states, generals) {
+  if (!isPlainObject(states)) throw new TypeError("chapter states required");
+  if (!isPlainObject(generals)) return 0;
+  let updated = 0;
+  for (const state of Object.values(states)) {
+    if (!Array.isArray(state?.generals)) continue;
+    for (const slot of state.generals) {
+      if (!isPlainObject(slot) || typeof slot.generalId !== "string") continue;
+      if (typeof slot.zi === "string" && slot.zi !== "") continue;
+      const definition = generals[slot.generalId];
+      if (!isPlainObject(definition) || typeof definition.zi !== "string" || !definition.zi) continue;
+      slot.zi = definition.zi;
+      updated++;
+    }
+  }
+  return updated;
+}
 // 复制落子时定义缺城兵上限：取首章同城行做默认值（只补缺失，不覆盖已有；无首章行则留空，
 // 后续 admit／发布校验照常 fail-closed）。方向与发布自动补行一致：定义→章节为正式流向，
 // 这里是反向一次性回填（老档补齐），不拉平各章既有差异。

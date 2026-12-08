@@ -16,7 +16,7 @@
 - 内置来源经 installed source 的角色/SHA/登记门读出20章，按 `chapterOrder`、原生 `idx` 槽序遍历，排除127保留槽及空姓名。首次同名整条胜出，后续同名完全忽略：六能力、头像、自杀旗都不生成章节覆盖。当前固定来源产生466名、2540个非保留槽关联。
 - 转换字段为 `name/zi/hao/portraitRef/ability/suicideOnCapture`；字、号均空，六能力保持首条0..15值，不截断或补值；画像0和255均按普通共享资产绑定ID＋SHA。原始FF及旧冻结来源身份不改。
 - 管理员完整复制保持原 baseline/profile 冻结源不变，在同一创建事务中另将转换后的当前 copy 入库：192据点、466名武将、20章槽的稳定 `generalId` 关联。普通新建也即有192据点完整主表，武将可为空。创建失败回滚，不靠首次页面读取补建新游戏。
-- 具名章槽是主表的投影：姓名、号、六能力、画像与attr bit4由父表同步；其余attr位、所属、职务、出场和原始兼容字节保持。字不写原槽；画像ID>255只用 `portraitKey`，不塞byte。复用既有 `generaldefinitions.js` 的具名字段/bit4边界（原证见 `re-notes-entity-fields.md` 武将节），本次不新增原版规则或字节解码结论。
+- 具名章槽是主表的投影：姓名、号、六能力、画像与attr bit4由父表同步；其余attr位、所属、职务、出场和原始兼容字节保持。字不写原槽、不占任何原生字节：`PublishedPacks.prepare` 序列化前按 `generalId` 把定义层 `zi` 回填到发布快照的 `slot.zi`（槽位自带值优先，`attachGeneralZi`），只改发布快照 JSON，不改生产库原始 JSON，也不进规则门；画像ID>255只用 `portraitKey`，不塞byte。复用既有 `generaldefinitions.js` 的具名字段/bit4边界（原证见 `re-notes-entity-fields.md` 武将节），本次不新增原版规则或字节解码结论。
 - 已关联武将不允许用旧章级改名／画像命令写第二份游戏级字段，返回 `COPY_GENERAL_SHARED_FIELD`；应到武将主表修改。删除父表记录保留章槽引用/职务，不隐式免职；发布检验报 `CHAPTER_GENERAL_MISSING`。章节展示重构不属于本批。
 - **从内置游戏导入**：确认覆盖整库及丢弃现有修改后，`POST /api/games/:id/copy/import-generals {}`。先校验目标归属，再读受信内置源；准备完成后重新核身份/epoch/删除栅栏，在一笔事务中替换主表及关联投影、更新copy摘要并作废旧票。不是扫描目标章节，不是先清空再分批追加。转换/写入失败旧库不变；网络/回执未知需重读核对，不声称服务端一定未写入。既有稳定ID保留关联，移除的自定义ID留发布缺口。
 - 无可报告的批次进度，使用全局四圆点Loading，成功后重读；确认使用默认Element Plus弹窗，不伪造百分比。

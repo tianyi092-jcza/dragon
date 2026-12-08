@@ -1,7 +1,6 @@
 # P1 交接：发布路径回填武将「字」（zi）
 
-状态：**代码已支持写入路径，尚未在发布路径回填；内容未重发。**
-本文件是给下一个会话的执行单，避免重复排查。
+状态：**代码已闭环（写入路径＋发布回填＋单测），本地构建链已重建；内容未重发、未部署。**
 
 ## 背景事实（2026-12-08 只读核查，VPS `data/editor.sqlite`）
 
@@ -21,30 +20,53 @@
 
 已验证：`emptyGeneralSlot(0).zi === ''`；`assignGeneralToChapterState({name, zi, hao, portrait})` 落库正确；未知键仍被拒。
 
-## 待做（P1 本体）
+## P1 本体（已完成，2026-12-09）
 
-在**发布编译**前，把定义层的 `zi` 回填进章节槽位（不改生产库原始 JSON）：
+1. 定位：章节 state 的发布序列化点在 `server/playpacks.js` 的 `PublishedPacks.prepare()`
+   （`chapters: Object.entries(states).map(([id, state]) => [id, JSON.stringify(state)])`），
+   写入 `published_pack_chapters.state_json`。三条入口都经它：正式发布
+   `editorapp.js` 的 `playPacks.prepare(captured.game)`、章节候选
+   `chapterworldcandidate.js` 的 `prepareChapterCandidate`、预览 `editorapp.js:1193`。
+2. 归一化：`web/src/content/authoring/gamesource.js` 新增纯函数 `attachGeneralZi(states, generals)`，
+   按 `slot.generalId` 取 `generals[generalId].zi`，**槽位已有非空 `zi` 时不覆盖**；无定义、无 zi
+   或非字符串一律不动，返回补写条数。`playpacks.prepare` 在章循环之后、`JSON.stringify` 之前调用它，
+   与既有 `attachCityRegions` 同一位置同一性质（只改发布快照，不动生产库原始 JSON）。
+3. 单测 `tools/verify_general_zi_publish.mjs`（`node --test`，3 项）：
+   - 纯函数：定义层回填、槽位自帶值优先、未知/空 id 跳过、幂等、`states` 非对象抛错。
+   - 发布快照：`PublishedPacks.prepare` → `snapshotPrepared().chapters[0].state_json` 断言
+     `zi` 已回填、章内覆盖值保留、作者侧原始 JSON 未被改。
+   - 旧副本（无 `game.generals`）发布不受影响。
+4. 重建链已跑：`node tools/build_trial_web_bundle.mjs`（trialweb 300 档 / `f131b89c…`；
+   `trialapp.txt`、`playapp.txt` 未变）→ `node tools/prepare_deploy.mjs`
+   （`static-release` `2577cd7a…`、source tree `30d71545…`、1479 档）→
+   `node standalone/tools/seed-dev.mjs`（program digest 同 `2577cd7a…`，release `1.7` 复用）。
+5. 回归：`tools/verify_city_region_card.mjs`、`tools/verify_publish_triplets.mjs` 通过；
+   `node tools/verify_chapter_world_packs.mjs 8c05e6a0-…`（真实章节候选发布路径）通过。
 
-1. 定位发布时把章节 state 序列化成 `published_pack_chapters.state_json` 的位置
-   （`server/playpacks.js` 写入该表；编译入口在 `server/` 的章节编译链路，
-   可能经 `server/chapterworldcandidate.js` / `server/datacompiler.js` / `web/src/content/authoring/*`）。
-2. 在序列化之前做一次归一化：对每章 `state.generals` 的每个槽位，若 `slot.generalId`
-   能在 `game.generals[generalId]` 找到且其 `zi` 非空，则 `slot.zi = definition.zi`；
-   槽位已有 `zi` 时不覆盖（保留章内覆盖语义）。
-3. 加单测：构造「槽位无 zi + 定义层有 zi」的样例，断言编译产物 `zi` 存在；再断言槽位自带
-   `zi` 时以槽位为准。
-4. 重建链：`node tools/build_trial_web_bundle.mjs` → `node tools/prepare_deploy.mjs` →
-   `standalone/tools/seed-dev.mjs` → `node standalone/tools/build_standalone_release.mjs --with-packs --zip`。
-5. 部署：静态 digest + `publication.env`（三个 `STATIC_*`）+ nginx 唯一 digest 块 + `rsync -a --delete`
+### 关键发现：现在还没有「字」数据可发
+
+本地开发库（`.dragon-analysis/basemaps-dev-store/editor.sqlite`，游戏
+`8c05e6a0-f9ed-4be2-b25a-dd6c57ac4bce`）实测：19 章 / 2432 槽，槽位 `zi` = 0；
+**466 条定义全部有 `zi` 键但值为空字符串**（`zi: ""`），`attachGeneralZi` 回填 0 条。
+即「文本里能搜到 `zi`」只是字段存在，不是有字。因此现在重发只会拿到新 releaseId、让线上存档失效，
+而 `zi` 依旧为空——**必须先由作者在武将库填写字，再发布**。生产库未复核（无授权/无访问）。
+
+## 待做（需用户批准）
+
+6. `standalone/tools/build_standalone_release.mjs --with-packs --zip` 故意**未跑**：它会写
+   `standalone/releases/0.1.0.json` 并声称一个尚未部署的 `programDigest`，且 `--with-packs`
+   会打进当前（`zi` 仍为空）的 `.wolongpack`。等「填字 → 重发内容 → 重导 pack」一起做，避免二次 480 MiB/261 MB 构建。
+7. 部署：静态 digest + `publication.env`（三个 `STATIC_*`）+ nginx 唯一 digest 块 + `rsync -a --delete`
    覆盖 `/srv/dragon/dist`（**不要 `rm -rf` 目录**，会破坏 bind mount）+ 编辑器镜像
    `dragon-editor-publication:water-<sha>`；`server/public/trialweb.txt` 变动会让编辑器
-   `INSTALLED_PROGRAM_INVALID`，必须一起重建。
-6. **发布《臥龍傳·重構》前必须再向用户确认一次**：会产生新 releaseId，线上玩家现有存档全部失效，
-   版本号前进（1.4 → 1.5）。
+   `INSTALLED_PROGRAM_INVALID`，必须一起重建（本次已重建）。
+8. **发布《臥龍傳·重構》前必须再向用户确认一次**：会产生新 releaseId，线上玩家现有存档全部失效，
+   版本号前进（1.4 → 1.5）。按上面「关键发现」，建议先补字再发。
 
 ## 环境坑（务必遵守）
 
 - `.gitattributes` 把 `web/src/content/authoring/gamesource.js`、`originalroadarrival.js`、
   `web/index.html` 钉成 `text eol=crlf`。用脚本改这几个文件必须保留 CRLF，否则本地 dist 与
   Linux checkout 字节不同 → 编辑器 `INSTALLED_PROGRAM_INVALID`（现象：bundle 与 dist 逐档 sha 全一致却报错）。
+  本次改 `gamesource.js`／`server/playpacks.js` 用脚本写 `\r\n`，改后核 `lone lf = 0`。
 - `/srv/dragon/dist` 是容器 bind mount 源：用 `rsync -a --delete` 覆盖内容，**不要**删除目录后重建。
