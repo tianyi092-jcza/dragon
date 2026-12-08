@@ -2,6 +2,14 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 最後一次上線：靜態重新部署與編輯器重建（2026-12-07）
+
+**交付：** 玩家靜態 dist 換成 `99ddfc0` 的建置（`STATIC_RELEASE_SHA256=bc8fec2e…`、`STATIC_SOURCE_SHA256=7048317d…`、前綴 `deployment-assets/static-v1/bc8fec2e…/`），nginx 追一個 digest location，`/srv/dragon/dist` 同步該建置（舊 dist 備份 `dist.live-before-99ddfc0`）。編輯器重建為 `dragon-editor-publication:water-f6c770d`（`f6c770d`），玩家容器 `standalone-5242fa4` 未重啟。
+
+- **編輯器起不來的兩個真因：** ①`vps/installed-program.mjs` 用映像內 `server/public/trialweb.txt` 對 dist 的 `src/**/*.js` 逐檔核摘要，改了 `web/src/tools/{savemanager,formalbackup}.js` 卻沒重建 bundle → `INSTALLED_PROGRAM_INVALID`；重建後提交 `c9ad681`。②主機 checkout 有 4 個原始檔是 `600`（git 樹記 644，主機 `core.fileMode=false` 不會自動修），COPY 進映像後以 `node(1000)` 執行 → `/app/server/systembasemap.js` EACCES，publication 起不來、整站 502；本機 `chmod 644` 解當次，並在 `vps/Dockerfile.publication` 加 `RUN chmod -R a+rX /app`（`f6c770d`）。
+- **驗證：** `tools/build_trial_web_bundle.mjs --check` 通過（300 檔 `c07f6894…`）；編輯器容器 Up、日誌 `{"event":"started"}`+`distribution-idle`、`https://dragon-editor.720108.xyz/` 200（`/api/*` 未登入回 401、`/api/announcements` 回 `PLAY_READER_REQUIRED` 503 屬既有分工）；玩家站 200、`/play-api/v1/registry` 200，線上 `savemanager.js`／`formalbackup.js` 已是新版。
+- **回退：** 編輯器 `EDITOR_DEPLOYMENT_ID=water-82a9075` 重建容器；靜態用 `publication.env.bak-*` 與 `dist.live-before-99ddfc0`。舊 `dist.before-*`／`dist.failed-*` 仍佔盤（每個約 139M），清理需另行批准。
+
 ## 最後一次上線：開場至標題（OPENING-TITLE-LOADING）
 
 **交付：** `sadcloud` 的 editor／player 切至 `intro-57b84af`；只換程式，正式內容仍為《臥龍傳·重構》1.3、19 章、generation 4。上一版為 `mask-c360ab7`，本次回復點 `/srv/dragon/rollback-program-57b84af/`。部署收據提交 `02ca1f4`，不是另一個執行版本。

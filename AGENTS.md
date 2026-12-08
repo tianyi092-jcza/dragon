@@ -39,9 +39,10 @@
 
 - 開發狀態唯一目錄為 `E:/Dragon/web-port/.dragon-analysis/basemaps-dev-store`，不重建、不另設庫。`8443/play` 只重定向到 `8444` 正式玩家 reader；本地分發桶不連生產，`8321` 只供靜態引擎。測試用系統臨時目錄、記憶體 SQLite／mock IndexedDB 或全新瀏覽器 profile；禁止自動化讀寫 `E:/Dragon/Dragon/SAVE.DAT` 或使用者存檔。
 - 遮住的裝飾仍可能決定規則或小地圖地理，不按「看不見」刪除。改圖先核對象與引用，逐格比對 `composeMapLayers` 輸出；純裝飾與動到路城的命令分別校驗。`buildRoad` 認證既鋪走廊，不是鋪路。預演、撤銷及拒絕不能留下半批；保存回執後重讀，413 不是成功，結果未知不盲重送。
-- 建置、檢查、服務刷新不同。Vue 改後同步 `shell-ui.txt`、CSS 與授權清單；`web/src/**` 改後重建 `trialweb.txt`。`server/public/*.txt` 由進程 import，只重啟自己持有的實例。模板初始化成功不等於開發服務冷啟成功：staging 仍核 `server/available-library.txt` 的 `programHashes`，不得手改清單或用舊庫掩蓋指紋不符。
+- 建置、檢查、服務刷新不同。Vue 改後同步 `shell-ui.txt`、CSS 與授權清單；`web/src/**` 改後重建 `trialweb.txt`（`node tools/build_trial_web_bundle.mjs`），否則編輯器鏡像的已裝程式校驗會 `INSTALLED_PROGRAM_INVALID`、整站起不來。`server/public/*.txt` 由進程 import，只重啟自己持有的實例。模板初始化成功不等於開發服務冷啟成功：staging 仍核 `server/available-library.txt` 的 `programHashes`，不得手改清單或用舊庫掩蓋指紋不符。
 - 架構為 `sadcloud` 單 VPS、玩家與編輯器分服務；操作前按[存儲佈局 §18](docs/game-storage-layout.md#18-迁回-sadcloud2026-11-09-utc-起现行生产)核主機、目錄、程序與 pin。用實際在架包驗候選程式及外部頭像／季圖；核最終產物完整清單與 SHA，不以 dev 版本或 `--source-only` 代替。程式回退保留之後的資料寫入，SQLite WAL 用一致備份，不裸拷主庫。
 - 盤點磁碟時區分玩家包、正式內容、建置目錄、鏡像層及備份；硬連結與共享層不能重複計算。清理前逐項核對現役服務、回退目的版本、nginx 別名與掛載；以清理前後根分區可用量計算實際收益。歷史收據不代表某個鏡像或目錄仍在，也不是再次清理的授權。
+- 檔案 `600` 權限會讓容器（`USER node`）EACCES 而整站 502：主機 `core.fileMode=false` 不會自動修 checkout 權限，映像已在 `vps/Dockerfile.publication` 加 `chmod -R a+rX /app`；排查先看主機檔案權限，不要先懷疑 COPY 漏檔。
 - `EDITOR_SINGLE_USER=1` 只免除新會話期限，不免登出、撤銷、權限與 CSRF。提交、推送、部署、真實資料遷移各別授權；Git 遠端 `github`，當次操作當次核對，不覆蓋其他會話改動。
 
 ## 5. 常用命令與分級驗證
