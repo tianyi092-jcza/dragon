@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-08T07:53:32.578Z",
+  "createdAt": "2026-12-08T08:20:00.060Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "9d2752cd2c7e9fd062dc5c9714eb0fd858fe86a257dbf9f39dd3a72b6e7ddd31",
+  "programDigest": "c00342cdff31fe71045e2204cb4106866dc4b5b07dc67a1ec0b6f343406e0acd",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.4.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503658427,
+  "byteLength": 503658525,
   "files": [
     {
       "path": "LICENSE",
@@ -7560,9 +7560,9 @@
     },
     {
       "path": "program/src/content/authoring/chaptermaterialize.js",
-      "byteLength": 7609,
-      "md5": "bfa6ed756585707161c66d13a0f3ea04",
-      "sha256": "2d7a58ffcd903837ec03e70eecc359a96604b804da5b820419f8a215f31b4026"
+      "byteLength": 7617,
+      "md5": "b06bbfc68caaab5b8f7f8667e6d5bca9",
+      "sha256": "8ad4ab5edc380fa9bb2aa6e905f916dac5eacfad74f40551872d3a8a4c1f192d"
     },
     {
       "path": "program/src/content/authoring/citydefinitions.js",
@@ -7614,15 +7614,15 @@
     },
     {
       "path": "program/src/content/authoring/gamesource.js",
-      "byteLength": 109137,
-      "md5": "be5be4ec67540eb7467be711b0d8431b",
-      "sha256": "2e8c176aee55f339ffd48c661538644dd7c07daf913aac6aa1de79f883112195"
+      "byteLength": 109173,
+      "md5": "9d6f223af8359335e4c933cec37fbfb2",
+      "sha256": "360bc51b889c962d7fd52bb7302ad69684b48761e0a399aa34f91fbcb186e8e9"
     },
     {
       "path": "program/src/content/authoring/generaldefinitions.js",
-      "byteLength": 21041,
-      "md5": "bd75120d17f531a5c47bdfce37460902",
-      "sha256": "68b86554e972e63bd97bc24520341af94c7004ab653191f6644ba5198b1a56a7"
+      "byteLength": 21095,
+      "md5": "d840799d99e7679a6124b17cac36f84f",
+      "sha256": "134867e66e705865aafe570df5f7a5e82ba03d07060462fc7a0144295e723df5"
     },
     {
       "path": "program/src/content/authoring/mapcompile.js",
@@ -9091,8 +9091,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211872,
-      "md5": "2d26251f215c9274b5cde57c1adf8158",
-      "sha256": "9d2752cd2c7e9fd062dc5c9714eb0fd858fe86a257dbf9f39dd3a72b6e7ddd31"
+      "md5": "201020a4862f6b29644e5df5a8b55513",
+      "sha256": "c00342cdff31fe71045e2204cb4106866dc4b5b07dc67a1ec0b6f343406e0acd"
     },
     {
       "path": "program/talk.json",
@@ -9439,8 +9439,8 @@
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 273698409,
-    "md5": "78608d44ad3ccbef33f09bc2fbcd467c",
-    "sha256": "7f285cee2f5e385752f697a0a56ffa98322e3e308e9ce561e5f3dce4b7dc44d8"
+    "byteLength": 273698453,
+    "md5": "2ed13e87a85c503798464dd4a8120cfd",
+    "sha256": "2059909c7b70e3b6d2e4606c0fc269d68374bab9a586536038dba7cceb4c5ab8"
   }
 }
