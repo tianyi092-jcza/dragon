@@ -14,11 +14,15 @@ function compareOrdinal(left, right) {
   return 0;
 }
 
-/** 升級＝同遊戲直接換最新版；存檔屬於舊版內容，整批清除且不留備份（已批准）。 */
+/**
+ * 升級＝同遊戲直接換最新版；存檔屬於舊版內容，整批清除且不留備份（已批准）。
+ * 武將修改也一起清：升級後的本機版本要回到發佈檔的原始檔案（用戶明確要求「升級會丟失武將屬性」）。
+ */
 function clearSaves(db, gameId) {
   const catalog = db.prepare('DELETE FROM save_catalog WHERE game_id = ?').run(gameId).changes;
   const records = db.prepare('DELETE FROM save_record WHERE game_id = ?').run(gameId).changes;
-  return { catalogs: catalog, records };
+  const overrides = db.prepare('DELETE FROM general_override WHERE game_id = ?').run(gameId).changes;
+  return { catalogs: catalog, records, overrides };
 }
 
 /**

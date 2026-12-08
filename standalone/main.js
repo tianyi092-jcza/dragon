@@ -13,6 +13,7 @@ import { createPackageClient, normalizeServerUrl } from './net/packageclient.mjs
 import { openStore } from './store/db.mjs';
 import { currentProgram, programAsset, sha256Of } from './store/program.mjs';
 import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
+import { deleteGame } from './store/deletegame.mjs';
 import { importPack } from './store/importer.mjs';
 import { listOverrides, readGeneralArchive, resetOverride, saveOverride } from './store/generals.mjs';
 import { createSaveTransactionBridge } from './store/saves.mjs';
@@ -350,6 +351,8 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         return { __error: String(error?.message ?? error) };
       }
     });
+    // 刪除本機遊戲包：連同其存檔與武將修改一起移除，並回收不再被引用的 blob。
+    ipcMain.handle('wolong:game-delete', (_event, gameId) => reply(() => deleteGame(store, gameId)));
     // 引擎改動只有重啟才生效（不熱換正在跑的程式樹）。
     ipcMain.handle('wolong:relaunch', () => { app.relaunch(); app.exit(0); return { relaunching: true }; });
     ipcMain.handle('wolong:version', () => ({ appVersion: readAppVersion(), electron: process.versions.electron,
@@ -357,15 +360,27 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     ipcMain.handle('wolong:download-pack', async (_event, gameId) => {
       const { base, insecure } = readServerUrl(store);
       if (typeof gameId !== 'string' || gameId.length === 0) return { __error: 'gameId required' };
+      // 進度回報：0–85% 下載，85–100% 入庫。設定頁據此畫進度條（不是假動畫）。
+      const sender = _event.sender;
+      const report = (phase, percent, received = null, total = null) => {
+        if (sender.isDestroyed()) return;
+        sender.send('wolong:pack-progress', { gameId, phase, percent: Math.max(0, Math.min(100, Math.round(percent))), received, total });
+      };
       try {
+        report('download', 0, 0, null);
         const client = createPackageClient({ baseUrl: base });
-        const bytes = await client.packageBytes(gameId);
+        const bytes = await client.packageBytes(gameId, {
+          onProgress: (received, total) => report('download', total ? (received / total) * 85 : 0, received, total),
+        });
         const temp = join(dataDir, 'tmp');
         await mkdir(temp, { recursive: true });
         const file = join(temp, `${gameId}-${Date.now()}.wolongpack`);
         await writeFile(file, bytes);
+        report('import', 90);
         try {
-          return { ...importPack(store, { file, source: 'server' }), insecure };
+          const imported = importPack(store, { file, source: 'server' });
+          report('done', 100);
+          return { ...imported, insecure };
         } finally {
           await rm(file, { force: true });
         }

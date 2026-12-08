@@ -44,6 +44,39 @@ export function createPackageClient({ baseUrl, fetch: transport = globalThis.fet
     }
   }
 
+  // 逐塊讀取（只給整包用）：設定頁要顯示真實進度，不能等下載完才動。
+  async function readStream(url, maxBytes, label, onProgress) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await transport(url, { signal: controller.signal, redirect: 'follow', cache: 'no-store' });
+      if (!response.ok) throw new Error(`${label} 失敗（HTTP ${response.status}）`);
+      const declared = Number(response.headers.get('content-length'));
+      if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`${label} 超過大小上限`);
+      if (!response.body) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length === 0) throw new Error(`${label} 內容為空`);
+        onProgress?.(bytes.length, Number.isFinite(declared) ? declared : null);
+        return bytes;
+      }
+      const chunks = [];
+      let received = 0;
+      for await (const chunk of response.body) {
+        received += chunk.length;
+        if (received > maxBytes) throw new Error(`${label} 超過大小上限`);
+        chunks.push(chunk);
+        onProgress?.(received, Number.isFinite(declared) ? declared : null);
+      }
+      if (received === 0) throw new Error(`${label} 內容為空`);
+      const bytes = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      return bytes;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return Object.freeze({
     base,
     insecure,
@@ -53,9 +86,11 @@ export function createPackageClient({ baseUrl, fetch: transport = globalThis.fet
       return { bytes, digest: sha256Of(bytes), publishedAt: headers.get('x-wolong-published-at') ?? null };
     },
     /** 整包下載：先寫到呼叫端給的暫存檔，再交給 importPack 驗摘要入庫。 */
-    async packageBytes(gameId) {
+    async packageBytes(gameId, { onProgress = null } = {}) {
       if (typeof gameId !== 'string' || gameId.length === 0) throw new TypeError('gameId required');
-      return (await read(`${base}/play-api/v1/package?game=${encodeURIComponent(gameId)}`, MAX_PACKAGE_BYTES, '遊戲包下載')).bytes;
+      const url = `${base}/play-api/v1/package?game=${encodeURIComponent(gameId)}`;
+      if (onProgress === null) return (await read(url, MAX_PACKAGE_BYTES, '遊戲包下載')).bytes;
+      return readStream(url, MAX_PACKAGE_BYTES, '遊戲包下載', onProgress);
     },
     /** 單一引擎物件：只接受 64 位 hex；白名單由呼叫端（清單）先過濾。 */
     async object(sha256) {

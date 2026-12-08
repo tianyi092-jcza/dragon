@@ -12,6 +12,7 @@ import { createGameSaveStore } from '../../web/src/core/gamesavestore.js';
 import { importRelease, insertReleaseRows } from '../store/content.mjs';
 import { openStore } from '../store/db.mjs';
 import { importPack } from '../store/importer.mjs';
+import { deleteGame } from '../store/deletegame.mjs';
 import { readPack, writePack } from '../store/pack.mjs';
 import { createPackageClient } from '../net/packageclient.mjs';
 import { createMockServer } from './mock-server.mjs';
@@ -86,6 +87,9 @@ test('升級（新 release_id）清掉該遊戲存檔，降版被拒，篡改包
   await store.put({ gameId: GAME, slot: 0, releaseId: source.imported.releaseId, releaseOrdinal: 1, chapterId: 'chapter-1',
     manifestDigest: 'a'.repeat(64), snapshot: { phase: 'strategic' } });
   assert.equal(target.prepare('SELECT COUNT(*) AS n FROM save_record').get().n, 1);
+  // 武將修改也算本機狀態：升級後必須回到發佈檔的原始檔案。
+  target.prepare(`INSERT INTO general_override (game_id, general_id, force, lead, politics, siege, field, naval, updated_at)
+    VALUES (?, ?, 255, 250, 240, 15, 14, 13, '2026-12-01T00:00:00.000Z')`).run(GAME, `${GAME}#general-${'b'.repeat(64)}`);
 
   // 來源庫多一個較新版本，再導包
   const upgraded = insertReleaseRows(source.db, {
@@ -110,7 +114,8 @@ test('升級（新 release_id）清掉該遊戲存檔，降版被拒，篡改包
   const result = importPack(target, { file: upgradedPack });
   assert.equal(result.reused, false);
   assert.equal(result.ordinal, '1.8');
-  assert.deepEqual(result.cleared, { catalogs: 1, records: 1 }, 'upgrade clears that game saves');
+  assert.deepEqual(result.cleared, { catalogs: 1, records: 1, overrides: 1 }, 'upgrade clears that game saves and general overrides');
+  assert.equal(target.prepare('SELECT COUNT(*) AS n FROM general_override WHERE game_id = ?').get(GAME).n, 0);
   assert.equal(target.prepare('SELECT COUNT(*) AS n FROM save_record').get().n, 0);
   assert.equal(target.prepare('SELECT COUNT(*) AS n FROM release WHERE game_id = ?').get(GAME).n, 1, 'one release per game stays');
 
@@ -163,4 +168,37 @@ test('mock 服務端：整包下載可入庫，object 只放行清單白名單',
   await assert.rejects(() => client.object('f'.repeat(64)), /HTTP 404/);
   await assert.rejects(() => client.object('not-a-digest'), /sha256 required/);
   await mock.close(); // 必須在暫存目錄清理前關閉，否則 Windows 上檔案仍被佔用
+});
+
+test('刪除本機遊戲包：遊戲／發佈／存檔／武將修改一起消失，只回收沒人引用的 blob', async t => {
+  const { dir, open } = tempDir(t);
+  const source = buildSource(t, dir, open);
+  const target = open(join(dir, 'target.db'));
+  importPack(target, { file: source.packFile });
+  const bridge = createSaveTransactionBridge({ db: target });
+  const store = createGameSaveStore({ gameId: GAME, createTransaction: createSaveTransactionAdapter(payload => bridge.handle(payload)) });
+  await store.put({ gameId: GAME, slot: 0, releaseId: source.imported.releaseId, releaseOrdinal: 1, chapterId: 'chapter-1',
+    manifestDigest: 'a'.repeat(64), snapshot: { phase: 'strategic' } });
+  target.prepare(`INSERT INTO general_override (game_id, general_id, force, lead, politics, siege, field, naval, updated_at)
+    VALUES (?, ?, 200, 200, 200, 10, 10, 10, '2026-12-01T00:00:00.000Z')`).run(GAME, `${GAME}#general-${'c'.repeat(64)}`);
+
+  // 一個「引擎也在用」的 blob：刪遊戲不能把它帶走。
+  const shared = target.prepare('SELECT sha256, bytes FROM object LIMIT 1').get();
+  target.prepare(`INSERT INTO program (digest, source_tree_digest, file_count, byte_length, source, imported_at, is_current)
+    VALUES (?, ?, 1, 1, 'bundled', '2026-12-01T00:00:00.000Z', 1)`).run('d'.repeat(64), 'e'.repeat(64));
+  target.prepare('INSERT INTO program_file (digest, path, sha256, byte_length, kind) VALUES (?, ?, ?, 1, ?)')
+    .run('d'.repeat(64), 'index.html', shared.sha256, 'text');
+
+  const before = target.prepare('SELECT COUNT(*) AS n FROM object').get().n;
+  const deleted = deleteGame(target, GAME);
+  assert.equal(deleted.games, 1);
+  assert.equal(deleted.saves, 1);
+  assert.equal(deleted.overrides, 1);
+  assert.equal(deleted.releases, 1);
+  assert.equal(target.prepare('SELECT COUNT(*) AS n FROM game').get().n, 0);
+  assert.equal(target.prepare('SELECT COUNT(*) AS n FROM release_resource').get().n, 0);
+  assert.equal(target.prepare('SELECT COUNT(*) AS n FROM object WHERE sha256 = ?').get(shared.sha256).n, 1, '引擎仍引用的 blob 保留');
+  const after = target.prepare('SELECT COUNT(*) AS n FROM object').get().n;
+  assert.ok(after < before && after >= 1, `blob 有回收（${before} → ${after}）`);
+  assert.throws(() => deleteGame(target, GAME), /沒有這款遊戲/);
 });

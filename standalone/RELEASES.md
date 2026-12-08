@@ -26,6 +26,9 @@
 - 隨包劇本：包根放當前上架 `.wolongpack`，首次啟動（`game` 表為空）自動匯入。
 - 殼內零瀏覽器儲存：開場的 sessionStorage 標記在殼內不讀不寫；實測 sessionStorage／localStorage 空、`indexedDB.databases()=[]`。
 - 不帶編輯器：打包時剝離 `program/src/editor/`、`src/tools/contenteditor.js`、`src/tools/editorpage.js`（淘汰的瀏覽器內編輯器，玩家端零引用）；`static-release.json` 不動，programDigest 仍等於線上引擎身分，清單記在 `stripped`。
+- 遊戲列表操作列（12-08 晚）：已安装行只留「刪除」（連同該遊戲存檔與武將修改一起刪除，共用引擎 blob 不动）；
+  伺服器版本比本機新時追加「升級」，先彈窗提醒會丟失進度與武將屬性，確認後走進度條（下載→入庫→完成），
+  成功文案停留約 1.2 秒自動關窗並刷新本機版本號。版本方向按 ordinal 逐段比較（本地更新時顯示「已安裝（版本較新）」）。
 - 圖示：原版羽扇（`web/grf/ui/tool_ico1.png`，與網頁 favicon 同源）做成多尺寸 ICO，`wolong.exe` 檔案圖示（rcedit）、視窗圖示與殼頁面 favicon 三處一致。
 
 驗證（本機，不代表已部署）：

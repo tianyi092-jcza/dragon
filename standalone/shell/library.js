@@ -53,11 +53,27 @@ function versionLabel(row) {
   return `${row.ordinal}（${row.revision}）`;
 }
 
-// 三種狀態：未安裝（伺服器有）／可升級（本機與伺服器版本不同）／已安裝（同版或不需比對）。
+// 版本號逐段比較（1.10 > 1.9），不用字串比大小。
+function compareOrdinal(left, right) {
+  const a = String(left).split('.').map(Number), b = String(right).split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const diff = (Number.isFinite(a[i]) ? a[i] : 0) - (Number.isFinite(b[i]) ? b[i] : 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+// 三種狀態：未安裝（伺服器有）／可升級（伺服器版本比本機新）／已安裝（同版或本機更新）。
 function gameStatus(local, remote) {
   if (local === null) return { text: '未安裝', action: 'download' };
-  if (remote !== undefined && remote.releaseId !== local.releaseId) return { text: '可升級', action: 'upgrade' };
-  return { text: '已安裝', action: 'none' };
+  if (remote === undefined) return { text: '已安裝', action: 'none' };
+  // 版本號決定方向；同版號但發布身分不同（重新發布）也算可升級。
+  const order = compareOrdinal(remote.ordinal ?? '0', local.ordinal ?? '0');
+  if (order > 0) return { text: '可升級', action: 'upgrade' };
+  if (order < 0) return { text: '已安裝（版本較新）', action: 'none' };
+  return remote.releaseId === local.releaseId
+    ? { text: '已安裝', action: 'none' }
+    : { text: '可升級', action: 'upgrade' };
 }
 
 function renderGames() {
@@ -75,16 +91,16 @@ function renderGames() {
     const actions = el('div', { className: 'row-actions' });
     if (status.action === 'download') {
       actions.append(el('button', { type: 'button', textContent: '下載',
-        onclick: () => downloadGame(gameId, true) }));
-    } else if (status.action === 'upgrade') {
-      actions.append(el('button', { type: 'button', textContent: '升級版本',
-        onclick: () => downloadGame(gameId, false) }));
+        onclick: () => downloadGame(gameId, name, true) }));
     }
     if (row.local !== null) {
-      actions.append(el('button', { type: 'button', textContent: '開始遊戲',
-        onclick: () => { location.assign(`/index.html?formalGame=${encodeURIComponent(gameId)}&mode=new`); } }));
-      actions.append(el('button', { type: 'button', textContent: '武將編輯',
-        onclick: () => { showTab('generals'); void loadGenerals(gameId, name); } }));
+      // 列上只留「刪除」；伺服器有更新版時再追加「升級」。
+      actions.append(el('button', { type: 'button', textContent: '刪除',
+        onclick: () => deleteGame(row.local, name) }));
+      if (status.action === 'upgrade') {
+        actions.append(el('button', { type: 'button', textContent: '升級',
+          onclick: () => downloadGame(gameId, name, false) }));
+      }
     }
     body.append(el('tr', {},
       el('td', { textContent: name }), el('td', { textContent: versionLabel(row.remote) }),
@@ -105,16 +121,132 @@ async function refreshLibrary() {
   status(`本機 ${result.installed.length} 款遊戲${result.server?.error ? `；伺服器：${result.server.error}` : ''}`);
 }
 
-async function downloadGame(gameId, fresh) {
-  const confirmLine = fresh
-    ? '將從伺服器下載並安裝這款遊戲。'
-    : '升級會清除這款遊戲的全部存檔（不保留備份），本機武將修改會保留。';
-  if (!window.confirm(confirmLine)) return;
-  status(fresh ? '下載中…' : '升級中…');
-  const result = await api.packs.download(gameId);
-  if (result?.__error) { status(`下載失敗：${result.__error}`, 'error'); return; }
-  status(result.cleared ? `已更新並清除 ${result.cleared.records} 份存檔` : '安裝完成');
+// 下載／升級共用一條流程：確認（寫清楚代價）→ 進度條（主進程回報真實位元組）→ 成功後自動關場並刷新列表。
+async function downloadGame(gameId, name, fresh) {
+  const upgrade = !fresh;
+  const confirmed = await confirmModal({
+    title: upgrade ? `升級《${name}》` : `下載《${name}》`,
+    text: upgrade
+      ? '升級會丟失目前的遊戲進度與武將屬性，且不保留備份。確定要升級到伺服器上的最新版本嗎？'
+      : '將從伺服器下載並安裝這款遊戲。',
+    confirmText: upgrade ? '升級' : '下載',
+  });
+  if (!confirmed) return;
+  const stopped = startProgress(upgrade ? '正在下載新版本…' : '正在下載…');
+  let result;
+  try {
+    result = await api.packs.download(gameId);
+  } finally {
+    stopped();
+  }
+  if (result?.__error) {
+    progressFailed(`下載失敗：${result.__error}`);
+    return;
+  }
+  const cleared = result.cleared;
+  progressSucceeded(upgrade
+    ? `升級成功，本機版本已更新${cleared ? `（已清除 ${cleared.records} 份存檔、${cleared.overrides} 項武將修改）` : ''}`
+    : '安裝完成');
   await refreshLibrary();
+}
+
+async function deleteGame(local, name) {
+  const confirmed = await confirmModal({
+    title: `刪除《${name}》`,
+    text: '將刪除本機的這款遊戲包，連同它的全部存檔與武將修改，不保留備份。之後要玩需要重新下載或匯入。',
+    confirmText: '刪除',
+  });
+  if (!confirmed) return;
+  status('刪除中…');
+  const result = await api.library.remove(local.gameId);
+  if (result?.__error) { status(`刪除失敗：${result.__error}`, 'error'); return; }
+  status(`已刪除《${result.name}》（存檔 ${result.saves} 份、武將修改 ${result.overrides} 項）`);
+  await refreshLibrary();
+}
+
+let modalResolve = null;
+let modalProgressTimer = null;
+
+function closeModal() {
+  const modal = document.getElementById('modal');
+  modal.hidden = true;
+  document.getElementById('modal-progress').hidden = true;
+  document.getElementById('modal-bar').style.width = '0%';
+  const cancel = document.getElementById('modal-cancel');
+  const ok = document.getElementById('modal-ok');
+  cancel.hidden = false;
+  ok.hidden = false;
+  ok.disabled = false;
+}
+
+/** 確認框：回傳 true/false。進度模式時按鈕會隱藏，由 startProgress/progressSucceeded 接管。 */
+function confirmModal({ title, text, confirmText }) {
+  return new Promise(resolve => {
+    modalResolve = resolve;
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-text').textContent = text;
+    document.getElementById('modal-note').hidden = true;
+    document.getElementById('modal-progress').hidden = true;
+    const ok = document.getElementById('modal-ok');
+    ok.textContent = confirmText;
+    document.getElementById('modal').hidden = false;
+    ok.focus();
+  });
+}
+
+function settleModal(value) {
+  const resolve = modalResolve;
+  modalResolve = null;
+  closeModal();
+  if (resolve !== null) resolve(value);
+}
+
+function startProgress(text) {
+  const modal = document.getElementById('modal');
+  modal.hidden = false;
+  document.getElementById('modal-text').textContent = text;
+  document.getElementById('modal-progress').hidden = false;
+  document.getElementById('modal-bar').style.width = '0%';
+  document.getElementById('modal-cancel').hidden = true;
+  document.getElementById('modal-ok').hidden = true;
+  // 主進程逐塊回報；拿不到總長時停在 5%，避免畫出假的百分比。
+  // 單調遞增：伺服器分段回報與「無回報時的爬行」共用同一個 shown，
+  // 否則爬行的 3% 會被後到的 2% 回報拉回去，看起來像卡住。
+  let shown = 2;
+  const paint = value => {
+    shown = Math.max(shown, Math.min(88, value));
+    document.getElementById('modal-bar').style.width = `${shown}%`;
+  };
+  paint(2);
+  const off = api.packs.onProgress(payload => {
+    if (typeof payload?.percent !== 'number') return;
+    paint(Math.min(85, Math.max(2, payload.percent)));
+  });
+  modalProgressTimer = setInterval(() => {
+    if (shown > 0 && shown < 88) paint(shown + 1);
+  }, 400);
+  return () => {
+    off?.();
+    if (modalProgressTimer !== null) { clearInterval(modalProgressTimer); modalProgressTimer = null; }
+  };
+}
+
+function progressFailed(text) {
+  document.getElementById('modal-text').textContent = text;
+  document.getElementById('modal-progress').hidden = true;
+  document.getElementById('modal-ok').hidden = false;
+  document.getElementById('modal-ok').textContent = '關閉';
+  document.getElementById('modal-cancel').hidden = true;
+  modalResolve = () => {};
+}
+
+function progressSucceeded(text) {
+  document.getElementById('modal-bar').style.width = '100%';
+  document.getElementById('modal-text').textContent = text;
+  document.getElementById('modal-progress').hidden = true;
+  document.getElementById('modal-ok').hidden = true;
+  // 成功後自動關閉（約 1.2 秒，足夠看清版本已更新）。
+  setTimeout(() => settleModal(true), 1200);
 }
 
 function fillGeneralGames() {
@@ -273,6 +405,8 @@ function wire() {
     void loadGenerals(gameId, select.selectedOptions[0]?.textContent ?? '');
   });
   document.getElementById('general-filter').addEventListener('input', renderGenerals);
+  document.getElementById('modal-ok').addEventListener('click', () => settleModal(true));
+  document.getElementById('modal-cancel').addEventListener('click', () => settleModal(false));
 }
 
 async function main() {

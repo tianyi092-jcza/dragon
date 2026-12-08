@@ -44,7 +44,7 @@
     </table>
     <div class="server-row toolbar">
       <button type="button" id="import-pack">匯入遊戲包…</button>
-      <span class="hint">升級會清除該遊戲全部存檔（不保留備份）；本機武將修改會保留。</span>
+      <span class="hint">升級會清除該遊戲全部存檔與武將修改（不保留備份）。</span>
     </div>
   </section>
 
@@ -61,6 +61,19 @@
     </table>
   </section>
 </main>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h2 id="modal-title">—</h2>
+    <p id="modal-text"></p>
+    <div id="modal-progress" class="progress" hidden><div id="modal-bar"></div></div>
+    <p id="modal-note" class="hint"></p>
+    <div class="modal-actions">
+      <button type="button" id="modal-cancel">取消</button>
+      <button type="button" id="modal-ok" class="primary">確定</button>
+    </div>
+  </div>
+</div>
 
 <p id="status" role="status"></p>
 <script type="module" src="/shell/library.js"></script>

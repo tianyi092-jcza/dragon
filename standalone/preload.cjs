@@ -22,6 +22,13 @@ const overrides = (() => {
 const packs = Object.freeze({
   importFromFile: () => ipcRenderer.invoke('wolong:import-pack-file'),
   download: gameId => ipcRenderer.invoke('wolong:download-pack', gameId),
+  // 設定頁的下載/升級進度條：主進程逐塊回報 { gameId, phase, received, total, percent }。
+  onProgress: callback => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('wolong:pack-progress', listener);
+    return () => ipcRenderer.removeListener('wolong:pack-progress', listener);
+  },
 });
 
 // 引擎升級與版本：檢查/升級都回主進程做，渲染端只拿結果；升級後由呼叫端決定是否 relaunch。
@@ -35,6 +42,7 @@ const engine = Object.freeze({
 const library = Object.freeze({
   list: options => ipcRenderer.invoke('wolong:library', options),
   setServer: value => ipcRenderer.invoke('wolong:library-set-server', value),
+  remove: gameId => ipcRenderer.invoke('wolong:game-delete', gameId),
 });
 const generals = Object.freeze({
   list: gameId => ipcRenderer.invoke('wolong:generals-list', gameId),
