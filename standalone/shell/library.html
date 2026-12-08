@@ -58,8 +58,15 @@
     <div class="table-scroll">
       <table class="generals">
         <thead><tr>
-          <th class="portrait-head">頭像</th><th>姓名</th><th>字</th><th>號</th><th title="勢力被滅被俘時自盡">被俘自盡</th>
-          <th>攻城</th><th>野戰</th><th>水戰</th><th>武力</th><th>統率</th><th>政治</th><th>操作</th>
+          <th class="portrait-head">頭像</th><th>姓名</th><th>字</th><th>號</th>
+          <th title="勢力被滅、被俘時自盡"><button type="button" class="sort-head" data-sort="suicide">勢力被滅被俘</button></th>
+          <th><button type="button" class="sort-head" data-sort="siege">攻城</button></th>
+          <th><button type="button" class="sort-head" data-sort="field">野戰</button></th>
+          <th><button type="button" class="sort-head" data-sort="naval">水戰</button></th>
+          <th><button type="button" class="sort-head" data-sort="force">武力</button></th>
+          <th><button type="button" class="sort-head" data-sort="lead">統率</button></th>
+          <th><button type="button" class="sort-head" data-sort="politics">政治</button></th>
+          <th>操作</th>
         </tr></thead>
         <tbody id="generals"></tbody>
       </table>

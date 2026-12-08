@@ -1,93 +1,127 @@
-/* 設定頁：殼自己的頁面，不引入框架、不套用遊戲畫面樣式。 */
-:root { color-scheme: dark; }
+/* 設定頁：殼自己的頁面，不引入框架、不套用遊戲畫面樣式。
+   12-09：整頁改亮色主題（白底黑字），頭像庫彈窗改 10 列 / 64×64。 */
+:root { color-scheme: light; }
 * { box-sizing: border-box; }
 body {
-  margin: 0; padding: 20px 24px 44px; background: #16181c; color: #e8e4da;
+  margin: 0; padding: 20px 24px 44px; background: #f4f5f7; color: #1d2026;
   font: 14px/1.6 "Microsoft YaHei", "PingFang TC", system-ui, sans-serif;
   /* 整頁不滾：內容區自己滾，列表隨視窗高度長高。 */
   height: 100vh; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
 }
 header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
-h1 { font-size: 20px; margin: 0; letter-spacing: 2px; }
-h2 { font-size: 15px; margin: 0 0 10px; color: #c9bfa6; font-weight: 600; }
-.versions { display: flex; gap: 14px; align-items: center; color: #a8a294; font-size: 13px; flex-wrap: wrap; }
-.versions strong { color: #e8e4da; font-weight: 600; }
+h1 { font-size: 20px; margin: 0; letter-spacing: 2px; color: #14161a; }
+h2 { font-size: 15px; margin: 0 0 10px; color: #2a3038; font-weight: 600; }
+.versions { display: flex; gap: 14px; align-items: center; color: #5f6773; font-size: 13px; flex-wrap: wrap; }
+.versions strong { color: #1d2026; font-weight: 600; }
 .tabs { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
-.tabs button[aria-selected="true"] { background: #2d3440; border-color: #5a6675; color: #fff; }
-button.primary { background: #33415a; border-color: #4c6285; }
-select { padding: 7px 10px; border-radius: 6px; border: 1px solid #3a4049; background: #12141a; color: #e8e4da; font: inherit; min-width: 240px; }
+.tabs button[aria-selected="true"] { background: #fff; border-color: #9aa3b0; color: #14161a; box-shadow: inset 0 -2px 0 #4a7828; }
+button.primary { background: #33415a; border-color: #2b3749; color: #fff; }
+button.primary:hover { background: #3d4d6a; }
+select { padding: 7px 10px; border-radius: 6px; border: 1px solid #c6ccd6; background: #fff; color: #1d2026; font: inherit; min-width: 240px; }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .panel { display: flex; flex-direction: column; min-height: 0; }
 .panel[hidden] { display: none; }
 .toolbar { margin-top: 10px; }
-tbody tr.editing { background: #232a33; }
-input[type="number"]:disabled { opacity: .7; border-color: #2c313a; }
-.panel { background: #1d2026; border: 1px solid #2c313a; border-radius: 8px; padding: 14px 16px; }
+tbody tr.editing { background: #eef3e6; }
+input[type="number"]:disabled { opacity: .75; border-color: #e2e6ec; background: #f7f8fa; }
+.panel { background: #fff; border: 1px solid #d8dde5; border-radius: 8px; padding: 14px 16px; }
 .server-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 input[type="url"], input[type="search"] {
   flex: 1 1 340px; min-width: 220px; padding: 7px 10px; border-radius: 6px;
-  border: 1px solid #3a4049; background: #12141a; color: #e8e4da; font: inherit;
+  border: 1px solid #c6ccd6; background: #fff; color: #1d2026; font: inherit;
 }
 input[type="number"] {
-  width: 72px; padding: 5px 6px; border-radius: 5px; border: 1px solid #3a4049;
-  background: #12141a; color: #e8e4da; font: inherit; text-align: right;
+  width: 72px; padding: 5px 6px; border-radius: 5px; border: 1px solid #c6ccd6;
+  background: #fff; color: #1d2026; font: inherit; text-align: right;
 }
-input.invalid { border-color: #c0483c; background: #2a1614; }
+input.invalid { border-color: #c0483c; background: #fdf1f0; }
 button {
-  padding: 7px 13px; border-radius: 6px; border: 1px solid #46505e;
-  background: #262b34; color: #e8e4da; font: inherit; cursor: pointer;
+  padding: 7px 13px; border-radius: 6px; border: 1px solid #c6ccd6;
+  background: #fff; color: #1d2026; font: inherit; cursor: pointer;
 }
-button:hover { background: #2f3540; }
-button:disabled { opacity: .45; cursor: default; }
+button:hover { background: #eef1f5; }
+button:disabled { opacity: .5; cursor: default; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-thead th { text-align: left; color: #9a9486; font-weight: 500; border-bottom: 1px solid #2c313a; padding: 6px 8px; }
-tbody td { padding: 6px 8px; border-bottom: 1px solid #23272e; vertical-align: middle; }
-tbody tr:hover { background: #20242b; }
+thead th { text-align: left; color: #5f6773; font-weight: 500; border-bottom: 1px solid #d8dde5; padding: 6px 8px; }
+tbody td { padding: 6px 8px; border-bottom: 1px solid #eceff3; vertical-align: middle; }
+/* 行高由頭像列決定：48px 頭像 + 上下 6px 內距，其餘單元格在行內垂直居中。 */
+.generals tbody td { height: 60px; }
+tbody tr:hover { background: #f5f7fa; }
 /* 列表自適應：撐滿剩餘高度，表頭固定，內容自行滾動。 */
-.table-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid #23272e; border-radius: 6px; }
+.table-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid #dfe3ea; border-radius: 6px; }
 .generals { width: 100%; }
 .generals th, .generals td { white-space: nowrap; }
 .generals .portrait-head { width: 92px; }
-.portrait-cell { display: flex; align-items: center; gap: 6px; }
-.portrait { border-radius: 3px; image-rendering: pixelated; background: #0e1014; }
-.portrait-empty { color: #5c6068; }
-.link { padding: 2px 6px; font-size: 12px; background: transparent; border-color: #3a4049; }
-input.text-field { width: 66px; padding: 4px 6px; border-radius: 5px; border: 1px solid #3a4049;
-  background: #12141a; color: #e8e4da; font: inherit; }
-input[type="checkbox"] { width: 16px; height: 16px; accent-color: #7f9c5a; }
-td.name.edited::after { content: "●"; color: #9fbf6a; font-size: 10px; margin-left: 4px; vertical-align: super; }
+/* 列表頭像統一 48×48、3px 圓角；單元格保持 table-cell（不改 display，否則失去垂直居中），
+   line-height:0 去掉行盒字體下伸部造成的 3px 上偏。 */
+.portrait-cell { text-align: center; line-height: 0; }
+.portrait { width: 48px; height: 48px; border-radius: 3px; image-rendering: pixelated; background: #e9ecf1; }
+.portrait-empty { color: #9aa3b0; }
+.portrait-frame { position: relative; display: inline-flex; }
+/* 蓋在頭像上的「更換」按鈕：選擇器比 .link 高一級，才能蓋掉它的 padding 與底色。 */
+.portrait-frame .portrait-pick {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  padding: 1px 8px; font-size: 11px; line-height: 1.5;
+  background: #12141ad9; border-color: #12141a; color: #f2f5ec;
+}
+.portrait-frame .portrait-pick:hover { background: #000000e6; }
+/* 可排序表頭：按鈕化但不搶走表頭樣式，第一次點擊為降序。 */
+.sort-head {
+  padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; cursor: pointer; white-space: nowrap;
+}
+.sort-head:hover { color: #14161a; }
+.sort-head::after { content: "⇅"; margin-left: 3px; font-size: 11px; opacity: .45; }
+.sort-head[data-dir="desc"]::after { content: "▼"; opacity: .95; color: #4a7828; }
+.sort-head[data-dir="asc"]::after { content: "▲"; opacity: .95; color: #4a7828; }
+.link { padding: 2px 6px; font-size: 12px; background: #fff; border-color: #c6ccd6; }
+input.text-field { width: 66px; padding: 4px 6px; border-radius: 5px; border: 1px solid #c6ccd6;
+  background: #fff; color: #1d2026; font: inherit; }
+input[type="checkbox"] { width: 16px; height: 16px; accent-color: #4a7828; }
+td.name.edited::after { content: "●"; color: #4a7828; font-size: 10px; margin-left: 4px; vertical-align: super; }
 #general-filter { flex: 0 0 auto; width: 20ch; min-width: 0; }
-/* 頭像庫彈窗：621 張，方格滾動。 */
-.portrait-card { width: min(920px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
-.portrait-grid { flex: 1; min-height: 0; overflow: auto; display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; padding: 4px; }
-.portrait-option { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px;
-  background: #14171c; border: 1px solid #262b33; font-size: 11px; color: #8b8578; }
-.portrait-option:hover { background: #20242b; }
-.portrait-option.current { border-color: #9fbf6a; color: #dfe8c8; }
-.generals thead { position: sticky; top: 0; background: #1d2026; }
-td.id { color: #6f7681; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-.row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.tag { font-size: 12px; color: #e0c070; }
-.tag.muted { color: #6f7681; }
-.hint { color: #8b8578; font-size: 12px; margin: 8px 0 0; }
-.warning { color: #e0a050; font-size: 13px; margin: 8px 0 0; }
-.error { color: #e07060; font-size: 13px; margin: 4px 0 0; min-height: 1em; }
+/* 頭像庫彈窗：621 張，固定 10 列、每格 68×68（內含 64×64 頭像），只出垂直滾動條；
+   格線左右邊界與標題文字對齊（grid 不另加左右 padding）。 */
+.modal-card.portrait-card { width: min(880px, 96vw); max-height: 86vh; display: flex; flex-direction: column; }
+.portrait-grid { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid;
+  grid-template-columns: repeat(10, 68px); justify-content: space-between;
+  align-content: start; gap: 14px 12px; padding: 0 0 8px; }
+.portrait-grid::-webkit-scrollbar { width: 10px; }
+.portrait-option { position: relative; display: flex; align-items: center; justify-content: center;
+  width: 68px; height: 68px; padding: 1px;
+  background: #f7f8fa; border: 1px solid #dfe3ea; color: #6b7280; }
+.portrait-option img.portrait { width: 64px; height: 64px; }
+.portrait-option:hover { background: #eef1f5; }
+.portrait-option.current { border-color: #4a7828; box-shadow: 0 0 0 1px #4a7828 inset; }
+/* 編號：壓在圖片右下角，18×18 正方形，黑底半透明、白字，容得下 3 位數。 */
+.portrait-id { position: absolute; bottom: 1px; right: 1px; width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  font: 9px/1 ui-monospace, Consolas, monospace; color: #fff;
+  background: #000000b3; border-radius: 2px 0 2px 0; pointer-events: none; }
+.generals thead { position: sticky; top: 0; background: #fff; }
+td.id { color: #6b7280; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.row-actions { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; vertical-align: middle; }
+.actions-cell { white-space: nowrap; }
+.tag { font-size: 12px; color: #9a6b00; }
+.tag.muted { color: #6b7280; }
+.hint { color: #6b7280; font-size: 12px; margin: 8px 0 0; }
+.warning { color: #b26a00; font-size: 13px; margin: 8px 0 0; }
+.error { color: #b3271e; font-size: 13px; margin: 4px 0 0; min-height: 1em; }
 #status { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px 24px;
-  background: #101216cc; color: #b8b1a0; font-size: 13px; border-top: 1px solid #23272e; }
-#status[data-kind="error"] { color: #e07060; }
+  background: #ffffffee; color: #4b5563; font-size: 13px; border-top: 1px solid #d8dde5; }
+#status[data-kind="error"] { color: #b3271e; }
 
 /* 遊戲列表的列操作彈窗：確認 → 進度 → 成功（成功後自動關閉）。 */
-.modal { position: fixed; inset: 0; background: #000000aa; display: flex; align-items: center; justify-content: center; z-index: 20; }
+.modal { position: fixed; inset: 0; background: #0f111673; display: flex; align-items: center; justify-content: center; z-index: 20; }
 .modal[hidden] { display: none; }
-.modal-card { width: min(460px, 86vw); background: #1d2026; border: 1px solid #2c313a; border-radius: 10px;
-  padding: 20px 22px 16px; box-shadow: 0 18px 50px #0009; }
-.modal-card h2 { margin: 0 0 10px; font-size: 16px; color: #e8e4da; font-weight: 600; }
-.modal-card p { margin: 0 0 14px; color: #b8b1a0; font-size: 13px; line-height: 1.6; }
+.modal-card { width: min(460px, 86vw); background: #fff; border: 1px solid #d8dde5; border-radius: 10px;
+  padding: 20px 22px 16px; box-shadow: 0 18px 50px #0f111633; }
+.modal-card h2 { margin: 0 0 10px; font-size: 16px; color: #14161a; font-weight: 600; }
+.modal-card p { margin: 0 0 14px; color: #4b5563; font-size: 13px; line-height: 1.6; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .modal-actions button[hidden] { display: none; }
-.progress { height: 8px; background: #14171c; border-radius: 4px; overflow: hidden; margin: 4px 0 12px; }
+.progress { height: 8px; background: #eceff3; border-radius: 4px; overflow: hidden; margin: 4px 0 12px; }
 .progress[hidden] { display: none; }
-.progress > div { height: 100%; width: 0; background: linear-gradient(90deg, #7f9c5a, #b7c98a); transition: width .18s linear; }
+.progress > div { height: 100%; width: 0; background: linear-gradient(90deg, #4a7828, #86a85c); transition: width .18s linear; }
 #modal-note { margin: 0 0 12px; }
 #modal-note[hidden] { display: none; }

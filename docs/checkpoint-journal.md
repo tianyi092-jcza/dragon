@@ -2,6 +2,16 @@
 
 長期架構、操作約定與常用命令見[專案記憶](../AGENTS.md)。以下為 2026-12-02 會話交接；生產數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
+## 最後一次上線：重製後生成頭像並刪除空佔位 149（2026-12-08 11:21 UTC）
+
+**交付：** 程式 `7d3cd63`。玩家靜態換到 `49e2042d…`（`STATIC_RELEASE_SHA256`＝前綴同 digest），`STATIC_SOURCE_SHA256` 仍 `30d71545…`（本次只動 `web/kao`），dist 1478 檔（比上次少 `kao/149.png`）；編輯器重建為 `dragon-editor-publication:water-7d3cd63`；內容重發到 `1.6`（`releaseId e0292c29-2621-4816-a351-f69c8222832f`）；單機清單重建（`programDigest 49e2042d…`、1563 檔／480.4 MiB、zip 273,787,851 位元組、隨包《臥龍傳·重構 1.6》）。
+
+- **內容（用戶批准，非原版機制）：** `web/kao/150..620` 這批後生成頭像按「中心 90% 再左右各 10%、下 20%、上 0 → 92×92 → 放大回 128」一次從原圖重裁（不二次重採樣），471 張；空佔位 `web/kao/149.png` 刪除，共用庫 621 → **620**，`web/kao/manifest.js` 重新生成；`tools/verify_kao_library.mjs` 固定身份摘要更新為 `58207c3a…`，6 個工具裡的 621 斷言改 620。
+- **服務端同步：** `/srv/dragon/bucket/kao/` 覆蓋 471 張並刪 `149.png`（1091 檔，`kao/150.png` sha `751e51be…`＝程式樹同檔）；公網 `kao/150.png` 200 且摘要相符、`kao/149.png` 404。發布只凍結被引用 ID（本遊戲引用 147 個 ID，>=150 只有 255），桶與 release 一致。
+- **驗證：** registry `generation 7`（`ebaa8741…`）、目錄 `ordinal 1.6`、分發帳本 `7/7/null`、`published_packs.revision=1.6`、章行 19；`verify_kao_library`（620 檔／雙向 manifest）、`verify_general_zi_publish` 3/3、`verify_city_region_card`、`verify_publish_triplets` 6 組、`fixtures/publish-runtime-stage` 通過；編輯器容器 `started`＋`distribution-idle`、`/` 200、`/api/session` 401；單機 UI 回歸全綠（頭像 48×48、行內居中 0px、行高 61px、排序、彈窗 10 列 620 張、consoleErrors 0）。
+- **回滾：** `publication.env.bak-20261208T111817Z`、`dragon-editor.conf.bak-20261208T111817Z`、`.env.bak-20261208T111817Z`；舊鏡像 `water-a3775d0`、舊 digest `23db0e06…`。內容不可回滾（舊 release 記錄仍在 `artifacts/<game>/1.5`）。
+- **注意：** 1.6 換 releaseId，線上存檔再次失效（用戶已同意「不用管存檔」）。`server/available-library.txt` 仍列 `kao/149.png`（blob 仍在桶內、無消費者引用），本次未改，屬已知未收斂項。
+
 ## 最後一次內容重發：《臥龍傳·重構》1.4 → 1.5（2026-12-08 09:47 UTC）
 
 **背景：** P1 字回填上線後用戶要求重發內容（「空跑版本号可以，现要网页版和单机版剧本数据一致就行」）。

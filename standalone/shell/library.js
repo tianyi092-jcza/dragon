@@ -12,6 +12,8 @@ const state = {
   library: null, tab: 'server',
   generals: [], overrides: new Map(), portraits: [], gameId: null, gameName: '',
   editing: new Set(), drafts: new Map(),
+  // 可排序表頭（勢力被滅被俘及其後續數據列）：首次點擊降序，再點切換。
+  sort: null,
 };
 
 function status(message, kind = 'info') {
@@ -261,6 +263,12 @@ function fillGeneralGames() {
 
 const FIELDS = [['siege', 15], ['field', 15], ['naval', 15], ['force', 255], ['lead', 255], ['politics', 255]];
 
+// 排序取值：被俘自盡按布爾，其餘按當下顯示值（含未保存的草稿）。
+const SORT_VALUE = {
+  suicide: general => (draftOf(general).suicide === true ? 1 : 0),
+  ...Object.fromEntries(FIELDS.map(([field]) => [field, general => Number(draftOf(general).ability[field] ?? 0)])),
+};
+
 // 顯示/編輯用的有效值：覆蓋層 → 章節原值。字目前尚未進入發佈資料，原值多為空字串。
 function effective(general) {
   const override = state.overrides.get(general.generalId);
@@ -275,7 +283,7 @@ function effective(general) {
 
 const draftOf = general => state.drafts.get(general.generalId) ?? effective(general);
 
-function portraitImage(id, size = 32) {
+function portraitImage(id, size = 48) {
   if (id === null || id === undefined || id === '') return el('span', { className: 'portrait-empty', textContent: '—' });
   return el('img', { className: 'portrait', src: `/kao/${id}.png`, width: String(size), height: String(size), alt: '', loading: 'lazy' });
 }
@@ -313,36 +321,48 @@ function renderGenerals() {
   const body = document.getElementById('generals');
   body.textContent = '';
   const filter = document.getElementById('general-filter').value.trim();
-  let shown = 0;
-  for (const general of state.generals) {
-    if (filter && !general.name.includes(filter)) continue;
-    shown++;
+  const rows = filter ? state.generals.filter(general => general.name.includes(filter)) : [...state.generals];
+  if (state.sort !== null) {
+    const value = SORT_VALUE[state.sort.field];
+    const direction = state.sort.dir === 'desc' ? -1 : 1;
+    rows.sort((a, b) => (value(a) - value(b)) * direction);
+  }
+  for (const button of document.querySelectorAll('.sort-head')) {
+    const active = state.sort?.field === button.dataset.sort;
+    button.dataset.dir = active ? state.sort.dir : '';
+    button.closest('th').setAttribute('aria-sort',
+      active ? (state.sort.dir === 'desc' ? 'descending' : 'ascending') : 'none');
+  }
+  const shown = rows.length;
+  for (const general of rows) {
     const override = state.overrides.get(general.generalId);
     const editing = state.editing.has(general.generalId);
     const draft = draftOf(general);
-    const actions = el('td', { className: 'row-actions' });
+    const actions = el('td', { className: 'actions-cell' }, el('span', { className: 'row-actions' }));
+    const actionGroup = actions.firstElementChild;
     if (!editing) {
-      actions.append(el('button', { type: 'button', textContent: '編輯', onclick: () => {
+      actionGroup.append(el('button', { type: 'button', textContent: '編輯', onclick: () => {
         state.editing.add(general.generalId);
         state.drafts.set(general.generalId, effective(general));
         renderGenerals();
       } }));
     } else {
-      actions.append(el('button', { type: 'button', textContent: '保存', onclick: () => void saveGeneral(general) }));
-      actions.append(el('button', { type: 'button', textContent: '取消', onclick: () => {
+      actionGroup.append(el('button', { type: 'button', textContent: '保存', onclick: () => void saveGeneral(general) }));
+      actionGroup.append(el('button', { type: 'button', textContent: '取消', onclick: () => {
         state.editing.delete(general.generalId);
         state.drafts.delete(general.generalId);
         renderGenerals();
       } }));
-      if (override !== undefined) actions.append(el('button', { type: 'button', textContent: '恢復原始',
+      if (override !== undefined) actionGroup.append(el('button', { type: 'button', textContent: '恢復原始',
         onclick: () => void resetGeneral(general) }));
     }
-    const portrait = el('td', { className: 'portrait-cell' }, portraitImage(draft.portrait));
+    // 頭像按原圖尺寸顯示；編輯態的「更換」蓋在頭像上（水平居中、底部對齊）。
+    const frame = el('span', { className: 'portrait-frame' }, portraitImage(draft.portrait));
     if (editing) {
-      const pick = el('button', { type: 'button', className: 'link', textContent: '更換',
-        onclick: () => openPortraitPicker(general) });
-      portrait.append(pick);
+      frame.append(el('button', { type: 'button', className: 'link portrait-pick', textContent: '更換',
+        onclick: () => openPortraitPicker(general) }));
     }
+    const portrait = el('td', { className: 'portrait-cell' }, frame);
     const suicide = el('input', { type: 'checkbox' });
     suicide.checked = draft.suicide === true;
     suicide.disabled = !editing;
@@ -375,7 +395,7 @@ async function openPortraitPicker(general) {
   const current = draftOf(general).portrait;
   for (const id of state.portraits) {
     const button = el('button', { type: 'button', className: String(id) === String(current) ? 'portrait-option current' : 'portrait-option' },
-      portraitImage(id, 48), el('span', { textContent: String(id) }));
+      portraitImage(id, 64), el('span', { className: 'portrait-id', textContent: String(id) }));
     button.addEventListener('click', () => {
       const draft = { ...draftOf(general), portrait: String(id) };
       state.drafts.set(general.generalId, draft);
@@ -485,6 +505,16 @@ function wire() {
     void loadGenerals(gameId, select.selectedOptions[0]?.textContent ?? '');
   });
   document.getElementById('general-filter').addEventListener('input', renderGenerals);
+  for (const button of document.querySelectorAll('.sort-head')) {
+    button.addEventListener('click', () => {
+      const field = button.dataset.sort;
+      // 首次點擊該列＝降序；再次點擊同一列在降／升之間切換。
+      state.sort = state.sort?.field === field && state.sort.dir === 'desc'
+        ? { field, dir: 'asc' }
+        : { field, dir: 'desc' };
+      renderGenerals();
+    });
+  }
   document.getElementById('modal-ok').addEventListener('click', () => settleModal(true));
   document.getElementById('modal-cancel').addEventListener('click', () => settleModal(false));
 }

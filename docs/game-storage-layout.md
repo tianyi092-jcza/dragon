@@ -748,9 +748,9 @@ systemd: dragon-editor-proxy.service（proxy.mjs）、dragon-tunnel.service（cl
 
 | 项 | 值 |
 | --- | --- |
-| 编辑器镜像 | `dragon-editor-publication:water-a3775d0`（程序 `a3775d0`，含 P1 发布路径回填武将「字」；旧 `water-2518daa`／`water-82a9075` 可回滚） |
+| 编辑器镜像 | `dragon-editor-publication:water-7d3cd63`（程序 `7d3cd63`，重制头像 150..620 并删除空占位 149；旧 `water-a3775d0`／`water-2518daa`／`water-82a9075` 可回滚） |
 | 玩家镜像 | `dragon-player:standalone-5242fa4` |
-| static release | 清单 sha256 `23db0e06fe4086ee3f02e007a9abf6f5b5f934b038adf61830c4f3d3684d08a9` |
+| static release | 清单 sha256 `49e2042de279191a03f7bf83db8c900f309a80aac929b38d0a3cc4acc5f2a806`（1478 档；旧 `23db0e06…` 可回滚） |
 | sourceTree | `30d71545b4833e5eab9391366c27040d50caec6551322090b7ef13188be4f972` |
 | 入口 | `https://dragon-editor.720108.xyz` → nginx 443（`ssl_preread` 按 SNI → `127.0.0.1:8443`）→ `127.0.0.1:8788`；`https://dragon.720108.xyz` → `8789` |
 | DNS | 两条 A 记录 `82.158.91.231`，**灰云（DNS only）**，TLS 由本机 nginx 终止 |
