@@ -27,10 +27,19 @@ export async function mountOpening({ waitForTitle = false } = {}) {
   const asset = (name) => new URL(name, import.meta.url).href;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seen = false;
-  // 單機版（用戶 m1149／m1151）：每次啟動都要完整播開場（動畫＋音樂），右上「重新播放」也從頭播，
-  // 因此殼內不再讀寫「看過」旗標，也不碰瀏覽器儲存。網頁版行為不變，仍用 sessionStorage
-  // （同一 tab session 內再回標題不重播）。
-  if (globalThis.wolongShell === undefined) {
+  // 「看過開場」只決定**過場動畫**要不要播（用戶 m1197）：第二次啟動直接到片尾，但人物 GIF 照樣循環。
+  // 單機版（殼）不用瀏覽器儲存，改存 SQLite 的 app_state.intro.seen；網頁版仍用 sessionStorage。
+  // 右上「重新播放」會先清掉這筆旗標再重載，所以刷新永遠從頭播。
+  const shellIntro = globalThis.wolongShell?.intro;
+  if (shellIntro !== undefined) {
+    try {
+      seen = shellIntro.seen() === true;
+      if (!seen) shellIntro.markSeen();
+    } catch {
+      /* 殼端旗標不可用：退回首次啟動行為。 */
+      seen = false;
+    }
+  } else {
     try {
       seen = sessionStorage.getItem(SEEN) === "1";
       sessionStorage.setItem(SEEN, "1");
@@ -38,8 +47,8 @@ export async function mountOpening({ waitForTitle = false } = {}) {
       /* Storage denied: first-visit behavior. */
     }
   }
-  // 人物圖：默認用會自己循環的 GIF（用戶 m1151：任何時候都不能停）；只有 prefers-reduced-motion
-  // 才退回靜態圖，那是使用者明確要求的減少動效，不是「停下」。
+  // 人物圖：一律用會自己循環的 GIF（用戶 m1151／m1197：全播放或直接到片尾都不能停）；
+  // 只有 prefers-reduced-motion 才退回靜態圖，那是使用者明確要求的減少動效，不是「停下」。
   const characterSrc = () =>
     asset(reduced ? config.characterPoster : config.characterUrl);
   let time = 0,
@@ -314,12 +323,12 @@ export async function mountOpening({ waitForTitle = false } = {}) {
     void playMusic();
   });
   on(replay, "click", () => {
-    if (globalThis.wolongShell === undefined) {
-      try {
-        sessionStorage.removeItem(SEEN);
-      } catch {
-        /* Reload still resets all UI. */
-      }
+    // 從頭播：先把「看過」旗標清掉（殼存 SQLite，網頁存 sessionStorage），再重載。
+    try {
+      if (shellIntro !== undefined) shellIntro.forget();
+      else sessionStorage.removeItem(SEEN);
+    } catch {
+      /* 旗標清不掉也照樣重載：UI 會全部重置。 */
     }
     location.reload();
   });
@@ -383,7 +392,7 @@ export async function mountOpening({ waitForTitle = false } = {}) {
     if (index) row.append(document.createElement("br"));
     row.append(document.createTextNode(line));
   }
-  character.src = asset(config.characterPoster);
+  character.src = characterSrc();
   fit();
   try {
     const animation = new Image();

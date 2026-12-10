@@ -11,7 +11,7 @@ import { createContentServer } from './contentserver.mjs';
 import { ensureWritableDataDir, resolveDataDir } from './datadir.mjs';
 import { createDiskProgramTree, resolveProgramDir } from './programtree.mjs';
 import { createPackageClient, normalizeServerUrl } from './net/packageclient.mjs';
-import { openStore } from './store/db.mjs';
+import { openStore, setStateValue, stateValue } from './store/db.mjs';
 import { currentProgram, programAsset, sha256Of } from './store/program.mjs';
 import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
 import { deleteGame } from './store/deletegame.mjs';
@@ -32,6 +32,8 @@ trace('module loaded');
 const SCHEME = 'app';
 const HOST = 'wolong';
 const SMOKE = process.env.WOLONG_SMOKE === '1';
+// 開場「看過」旗標（SQLite app_state）：第二次啟動直接到片尾，但人物 GIF 仍循環（見 web/intro/app.js）。
+const INTRO_SEEN = 'intro.seen';
 
 // 自訂 scheme 必須在 ready 前註冊：standard 讓相對路徑與 URL 語意正常，
 // secure 讓 IndexedDB/crypto.subtle 可用，supportFetchAPI 讓引擎的 fetch 走得通。
@@ -286,8 +288,13 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     ipcMain.on('wolong:save-tx', (event, payload) => { event.returnValue = reply(() => saves.handle(payload)); });
     ipcMain.on('wolong:save-catalogs', event => { event.returnValue = reply(() => saves.readCatalogs()); });
     // 武將覆蓋（扁平表）：preload 在開機時同步取一次，裝配時由引擎套用。
-    // 開場不再有「看過」旗標：用戶 m1149／m1151 要求每次啟動與每次刷新都完整播開場，
-    // 這個決定放在 web/intro/app.js（殼內一律播，不讀寫任何儲存）。
+    // 開場「看過」旗標：用戶 m1197 定案——第二次啟動直接到片尾（不播過場），人物 GIF 仍循環；
+    // 右上「重新播放」要清掉這筆旗標再重載，才會從頭播。殼內不碰瀏覽器儲存。
+    ipcMain.on('wolong:intro-seen', event => { event.returnValue = reply(() => stateValue(store, INTRO_SEEN) === '1'); });
+    ipcMain.on('wolong:intro-mark-seen', event => {
+      event.returnValue = reply(() => { if (stateValue(store, INTRO_SEEN) !== '1') setStateValue(store, INTRO_SEEN, '1'); return true; });
+    });
+    ipcMain.on('wolong:intro-forget', event => { event.returnValue = reply(() => { setStateValue(store, INTRO_SEEN, '0'); return true; }); });
     ipcMain.on('wolong:general-overrides', event => {
       event.returnValue = reply(() => {
         // 扁平表：generalId（本身含遊戲前綴）→ 覆蓋欄位；只帶有覆蓋的鍵，其餘繼承章節原值。
