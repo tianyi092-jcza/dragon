@@ -173,8 +173,7 @@ const mockCtx = {
 };
 gamebar._drawExitConfirmDialog(mockCtx);
 const textOps = drawOps.filter((o) => o.op === "fillText").map((o) => o.text);
-assert.ok(textOps.includes("刷新或关闭会丢失当前进度，"), "绘制包含第一行提示");
-assert.ok(textOps.includes("请检查是否已存档。"), "绘制包含第二行提示");
+assert.ok(textOps.includes("刷新或关闭会丢失当前进度，请检查是否已存档。"), "同一句提示不在逗号处强制分行");
 assert.ok(textOps.includes("确定退出"), "绘制包含确定退出按钮");
 assert.ok(textOps.includes("返回游戏"), "绘制包含返回游戏按钮");
 // 验证突出默认按钮（返回游戏）的高亮轮廓线

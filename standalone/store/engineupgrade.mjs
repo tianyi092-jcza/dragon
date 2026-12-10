@@ -17,7 +17,7 @@ function reusableObject(db, sha256, byteLength) {
  * @param publishedAt 清單附帶的發佈時間（HTTP 標頭），只作顯示
  * @param client 具 object(sha256) 的封包客戶端
  */
-export async function installEngine(db, { manifestBytes, publishedAt = null, client, source = 'server' }) {
+export async function installEngine(db, { manifestBytes, publishedAt = null, client, readBundled, onProgress, source = 'server' }) {
   const bytes = new Uint8Array(manifestBytes);
   const parsed = parseStaticReleaseShape(bytes);
   const digest = sha256Of(bytes);
@@ -32,11 +32,19 @@ export async function installEngine(db, { manifestBytes, publishedAt = null, cli
     downloads.push(file);
   }
   const fetched = [];
+  let downloaded = 0;
+  let percent = 0;
   for (const file of downloads) {
-    const objectBytes = new Uint8Array(await client.object(file.sha256)); // 只要求清單內的 sha256
+    const local = readBundled?.(file.path);
+    const reuse = local?.length === file.byteLength && sha256Of(local) === file.sha256;
+    const objectBytes = reuse ? local : new Uint8Array(await client.object(file.sha256));
+    if (!reuse) downloaded++;
     if (objectBytes.length !== file.byteLength) throw new Error(`引擎檔案長度不符：${file.path}`);
-    if (sha256Of(objectBytes) !== file.sha256) throw new Error(`引擎檔案摘要不符：${file.path}`);
+    if (!reuse && sha256Of(objectBytes) !== file.sha256) throw new Error(`引擎檔案摘要不符：${file.path}`);
     fetched.push({ ...file, bytes: objectBytes });
+    const next = Math.floor(99 * fetched.length / downloads.length);
+    if (next !== percent) onProgress?.(next);
+    percent = next;
   }
   const byteLength = parsed.files.reduce((sum, file) => sum + file.byteLength, 0);
   transaction(db, () => {
@@ -47,9 +55,9 @@ export async function installEngine(db, { manifestBytes, publishedAt = null, cli
     const putFile = db.prepare('INSERT INTO program_file(digest, path, sha256, byte_length, kind) VALUES(?, ?, ?, ?, ?)');
     for (const file of parsed.files) putFile.run(digest, file.path, file.sha256, file.byteLength, file.kind);
     setCurrent(db, digest);
-    logImport(db, { kind: 'program', subject: source, digest, detail: { fileCount: parsed.files.length, byteLength, downloaded: fetched.length } });
+    logImport(db, { kind: 'program', subject: source, digest, detail: { fileCount: parsed.files.length, byteLength, downloaded } });
   });
-  return { digest, fileCount: parsed.files.length, byteLength, downloaded: fetched.length, reused: false };
+  return { digest, fileCount: parsed.files.length, byteLength, downloaded, reused: false };
 }
 
 function setCurrent(db, digest) {

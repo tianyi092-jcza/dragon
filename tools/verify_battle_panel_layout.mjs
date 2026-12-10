@@ -112,6 +112,7 @@ try {
         );
         gamebar._gf = { cloud, sq, col, cap };
         const view = Object.create(BattleView.prototype);
+        view.ctx = document.createElement('canvas').getContext('2d');
         view.app = { gamebar };
         view.battle = { sideMap: { atk: 0, def: 1 } };
         // Fixed presentation-only clock: no Session, rule events or real timers.
@@ -169,6 +170,8 @@ try {
         );
         selectedFormation.classList.add("active");
         view.drawBattleWindowFrames();
+        await loadImage('kao/0.png');
+        await Promise.all([...document.querySelectorAll('.battle-dialogue img')].map(img => img.decode()));
         await document.fonts.ready;
         await new Promise(requestAnimationFrame);
         function measure(element) {
@@ -365,9 +368,9 @@ try {
         80,
       ]);
       assert.deepEqual(rect(playerDialogue.box), [
-        (viewport.width - 480) / 2,
+        (viewport.width - playerDialogue.box.width) / 2,
         viewport.height - 96,
-        480,
+        playerDialogue.box.width,
         80,
       ]);
       for (const dialogue of measured.dialogues) {
@@ -409,24 +412,19 @@ try {
           "none",
           "dialogue must not block command clicks",
         );
-        assert.equal(dialogue.text.whiteSpace, "pre-wrap");
-        assert.equal(dialogue.text.overflowWrap, "anywhere");
-        assert.equal(dialogue.text.wordBreak, "normal");
-        assert.equal(dialogue.text.overflow, "hidden");
-        assert.ok(
-          dialogue.text.scrollHeight > 20,
-          "dialogue text wraps onto multiple lines",
-        );
+        assert.ok(dialogue.box.width <= viewport.width);
+        if (dialogue === playerDialogue) assert.equal(dialogue.text.scrollHeight, 20, 'one long sentence stays on one line');
+        else assert.ok(dialogue.text.scrollHeight > 20, 'multiple sentences may occupy multiple lines');
         assert.ok(
           dialogue.text.scrollWidth <= dialogue.text.clientWidth,
-          "long tokens remain horizontally bounded",
+          `speech fits ${dialogue.text.clientWidth}px (actual ${dialogue.text.scrollWidth}px)`,
         );
         assert.ok(
           dialogue.text.clientHeight <= 40,
           "fixed-height dialogue clips after two bounded text lines",
         );
       }
-      assert.equal(enemyDialogue.box.x, playerDialogue.box.x);
+      assert.ok(playerDialogue.box.width > 480, 'long speech expands its frame before reducing font size');
       assert.equal(
         enemyDialogue.box.y,
         expected[0][1],
@@ -526,7 +524,7 @@ try {
         JSON.stringify(results, null, 2) + "\n",
       );
       console.log(
-        `PASS ${name}: dialogue 480x80/64px portrait/bounded wrap; aligned title/cards; 31 actionable controls. ${screenshot}`,
+        `PASS ${name}: sentence-fit dialogue/64px portrait; aligned title/cards; 31 actionable controls. ${screenshot}`,
       );
     } finally {
       await context.close();

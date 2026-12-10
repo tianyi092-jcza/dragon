@@ -34,6 +34,11 @@ const packs = Object.freeze({
 // 引擎升級與版本：檢查/升級都回主進程做，渲染端只拿結果；升級後由呼叫端決定是否 relaunch。
 const engine = Object.freeze({
   check: () => ipcRenderer.invoke('wolong:engine-check'),
+  onProgress: callback => {
+    const listener = (_event, percent) => callback(percent);
+    ipcRenderer.on('wolong:engine-progress', listener);
+    return () => ipcRenderer.removeListener('wolong:engine-progress', listener);
+  },
   upgrade: () => ipcRenderer.invoke('wolong:engine-upgrade'),
   rollback: () => ipcRenderer.invoke('wolong:engine-rollback'),
   relaunch: () => ipcRenderer.invoke('wolong:relaunch'),

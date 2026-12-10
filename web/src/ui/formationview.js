@@ -1,67 +1,10 @@
+import { drawPortraitSpeech } from "./speechlayout.js";
 import { FONT, DIN } from "./gamebarstyle.js";
 
 function drawFormationQuote(frame, ctx, q) {
   if (!q) return;
   const { ox, oy, wTiles = 20, hTiles = 5, img, lines } = q;
-  const win = frame.drawWindow(ctx, ox, oy, wTiles, hTiles, "black");
-  const x = win ? win.x : ox + 8;
-  const y = win ? win.y : oy + 8;
-  const w = win ? win.w : (wTiles - 1) * 16;
-  const h = win ? win.h : (hTiles - 1) * 16;
-
-  // 左侧头像 64×64 (紧贴内框左上角)
-  if (img) {
-    ctx.drawImage(img, 0, 0, 128, 128, x, y, 64, 64);
-  } else {
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(x, y, 64, 64);
-  }
-
-  // 右侧文字
-  ctx.font = FONT;
-  ctx.textBaseline = "top";
-  ctx.fillStyle = "#ffffff";
-  const tx = x + 64 + 6;
-  const maxTextW = Math.max(120, w - 64 - 12);
-
-  const fullText = Array.isArray(lines)
-    ? lines.join("")
-    : String(lines || "");
-  const NO_START = "，。、？！；：」』）】”’";
-  const renderLines = [];
-  for (const paragraph of fullText.split("\n")) {
-    if (!paragraph) {
-      renderLines.push("");
-      continue;
-    }
-    let cur = "";
-    for (let i = 0; i < paragraph.length; i++) {
-      const ch = paragraph[i];
-      const test = cur + ch;
-      if (ctx.measureText(test).width > maxTextW && cur.length > 0) {
-        if (
-          NO_START.includes(ch) &&
-          ctx.measureText(test).width <= maxTextW + 16
-        ) {
-          renderLines.push(test);
-          cur = "";
-        } else {
-          renderLines.push(cur);
-          cur = ch;
-        }
-      } else {
-        cur = test;
-      }
-    }
-    if (cur) renderLines.push(cur);
-  }
-
-  const lineH = 18;
-  const totalH = renderLines.length * lineH;
-  const startY = y + Math.max(4, Math.floor((h - totalH) / 2));
-  renderLines.forEach((line, li) => {
-    ctx.fillText(line, tx, startY + li * lineH);
-  });
+  q.bounds = drawPortraitSpeech(frame, ctx, ox, oy, (wTiles - 1) * 16, (hTiles - 1) * 16, img, lines, 0);
 }
 
 function typeButton(x, y, row) {
@@ -81,6 +24,11 @@ export function formationButtonAt(f, px, py) {
 }
 
 export function containsFormationPanel(f, quote, px, py) {
+  if (quote?.bounds) {
+    const { x, y, w, h } = quote.bounds;
+    if (px >= x && px < x + w && py >= y && py < y + h) return true;
+    quote = null;
+  }
   return [f, quote].some(panel => panel && px >= panel.ox && py >= panel.oy &&
     px < panel.ox + panel.wTiles * 16 && py < panel.oy + panel.hTiles * 16);
 }

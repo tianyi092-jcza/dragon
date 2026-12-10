@@ -28,7 +28,7 @@ export class ExitPrompt {
   rect() {
     const W = innerWidth;
     const H = innerHeight;
-    const wTiles = 22; // 外框 352px
+    const wTiles = Math.min(Math.floor(W / 16), Math.max(22, Math.ceil(((this.dialog?.textWidth ?? 0) + 32) / 16)));
     const hTiles = 8; // 外框 128px
     const w = wTiles * 16;
     const h = hTiles * 16;
@@ -124,20 +124,17 @@ export class ExitPrompt {
   draw(ctx) {
     const d = this.dialog;
     if (!d) return;
+    ctx.font = FONT;
+    d.textWidth = ctx.measureText(d.message).width;
     const { x, y, wTiles, hTiles } = this.rect();
     const inner = this.drawWindow(ctx, x, y, wTiles, hTiles, "cloud");
 
-    // 提示文字（两行居中）
-    ctx.font = FONT;
+    const width = Math.min(d.textWidth, inner.w - 16);
+    ctx.font = FONT.replace(/([\d.]+)px/, (_, n) => `${Number(n) * width / d.textWidth}px`);
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffffff";
-    const line1 = "刷新或关闭会丢失当前进度，";
-    const tw1 = ctx.measureText(line1).width;
-    ctx.fillText(line1, inner.x + (inner.w - tw1) / 2, inner.y + 24);
-
-    const line2 = "请检查是否已存档。";
-    const tw2 = ctx.measureText(line2).width;
-    ctx.fillText(line2, inner.x + (inner.w - tw2) / 2, inner.y + 48);
+    ctx.fillText(d.message, inner.x + (inner.w - width) / 2, inner.y + 36, width);
+    ctx.font = FONT;
 
     // 细白分割线
     const lineY = inner.y + 64;

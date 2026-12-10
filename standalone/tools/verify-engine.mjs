@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openStore } from '../store/db.mjs';
 import { installEngine, engineVersionInfo } from '../store/engineupgrade.mjs';
+import { createDiskProgramTree } from '../programtree.mjs';
 import { programAsset } from '../store/program.mjs';
 import { createPackageClient } from '../net/packageclient.mjs';
 import { createMockServer } from './mock-server.mjs';
@@ -86,6 +87,19 @@ test('引擎升級：首裝全下載，重裝零下載，改一檔只下載一�
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM program').get().n, 2);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM program WHERE is_current = 1').get().n, 1);
   assert.equal(engineVersionInfo(db).digest, v2.digest);
+  // 綠色包首升：資料庫無引擎，隨包 v1 與 v2 只差一檔。重開資料庫再查身份及實際位元組。
+  const file = join(dir, 'portable.db');
+  const portable = open(file);
+  const progress = [];
+  const update = await installEngine(portable, { manifestBytes: second.bytes, client: client2,
+    readBundled: createDiskProgramTree(v1.dir).read, onProgress: value => progress.push(value) });
+  assert.equal(update.downloaded, 1);
+  assert.equal(progress.at(-1), 99);
+  assert.ok(progress.every((n, i) => i === 0 || n > progress[i - 1]));
+  portable.close();
+  const reopened = open(file);
+  assert.equal(engineVersionInfo(reopened).digest, second.digest);
+  assert.equal(new TextDecoder().decode(programAsset(reopened, 'src/changing.js')), '// engine v2\n');
   await mock.close(); await mock2.close();
 });
 

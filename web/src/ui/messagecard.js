@@ -1,6 +1,6 @@
+import { drawPortraitSpeech } from "./speechlayout.js";
 import { loadImage, portrait } from '../core/assets.js';
 import { quoteFor } from '../game/talk.js';
-import { FONT, DIN } from './gamebarstyle.js';
 
 // The visible card owns one timer and (for notices) one continuation. The bar
 // owns input priority, strategic message ordering and clock holds.
@@ -82,119 +82,19 @@ export class MessageCard {
 
   contains(px, py) {
     const g = this.card;
+    if (g?.bounds) {
+      const { x, y, w, h } = g.bounds;
+      return px >= x && px < x + w && py >= y && py < y + h;
+    }
     return !!g && px >= g.px - 8 && px < g.px + g.w + 8 && py >= g.py - 8 && py < g.py + g.h + 8;
   }
 
   draw(frame, ctx) {
     const g = this.card;
-    if (g) drawGeneralCardBox(frame, ctx, g.px, g.py, g.w, g.h, g.img, g.lines);
+    if (g) g.bounds = drawGeneralCardBox(frame, ctx, g.px, g.py, g.w, g.h, g.img, g.lines);
   }
 }
 
 export function drawGeneralCardBox(frame, ctx, px, py, w, h, img, lines) {
-  const tw = Math.ceil((w + 16) / 16);
-  const th = Math.ceil((h + 16) / 16);
-  const win = frame.drawWindow(ctx, px - 8, py - 8, tw, th, "black");
-  const x = win ? win.x : px;
-  const y = win ? win.y : py;
-  const cw = win ? win.w : (tw - 1) * 16;
-  const ch = win ? win.h : (th - 1) * 16;
-
-  // 左侧武将/NPC 头像 64×64 (垂直居中于黑框内，避免溢出到边框)
-  const imgY = y + Math.max(0, Math.floor((ch - 64) / 2));
-  if (img) {
-    ctx.drawImage(img, x + 8, imgY, 64, 64);
-  } else {
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(x + 8, imgY, 64, 64);
-  }
-
-  // 右侧对白文字
-  ctx.textBaseline = "top";
-  const tx = x + 8 + 64 + 14;
-  const maxTextW = Math.max(40, cw - 8 - 64 - 14 - 8);
-
-  // 提示框内自动回行：原版TALK固定分行不断行，全部文本拼成一股按框宽
-  // measure折行（用户确认：武将对话框/通用提示框自动回行、不强行换行）。
-  const fragments = [];
-  const pushText = (text, color, isNum) => {
-    const clean = String(text ?? "").replace(/\r?\n/g, "");
-    if (clean) fragments.push({ text: clean, color, isNum });
-  };
-  for (const raw of Array.isArray(lines) ? lines : [lines]) {
-    if (Array.isArray(raw)) {
-      for (const token of raw) {
-        if (typeof token === "string") pushText(token, "#ffffff", false);
-        else if (token && typeof token === "object")
-          pushText(token.text, token.color || "#ffffff", token.isNum);
-      }
-    } else {
-      pushText(raw, "#ffffff", false);
-    }
-  }
-  const renderLines = [];
-  let curLine = [];
-  let curW = 0;
-  const measureFrag = (text, isNum) => {
-    ctx.font = isNum ? DIN : FONT;
-    return ctx.measureText(text).width;
-  };
-  for (const frag of fragments) {
-    let rest = frag.text;
-    while (rest) {
-      let take = 0;
-      for (let i = 1; i <= rest.length; i++) {
-        if (curW + measureFrag(rest.slice(0, i), frag.isNum) > maxTextW) break;
-        take = i;
-      }
-      if (take === 0) {
-        if (curLine.length) {
-          renderLines.push(curLine);
-          curLine = [];
-          curW = 0;
-          continue;
-        }
-        take = 1;
-      }
-      const piece = rest.slice(0, take);
-      curLine.push({ text: piece, color: frag.color, isNum: frag.isNum });
-      curW += measureFrag(piece, frag.isNum);
-      rest = rest.slice(take);
-      if (rest) {
-        renderLines.push(curLine);
-        curLine = [];
-        curW = 0;
-      }
-    }
-  }
-  if (curLine.length) renderLines.push(curLine);
-
-  const lineH = 18;
-  const totalH = renderLines.length * lineH;
-  const startY = y + Math.max(8, Math.floor((ch - totalH) / 2));
-  for (let li = 0; li < renderLines.length; li++) {
-    const line = renderLines[li];
-    const ly = startY + li * lineH;
-    if (Array.isArray(line)) {
-      let curX = tx;
-      for (const token of line) {
-        if (typeof token === "string") {
-          ctx.font = FONT;
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(token, curX, ly);
-          curX += ctx.measureText(token).width;
-        } else if (token && typeof token === "object") {
-          ctx.font = token.isNum ? DIN : FONT;
-          ctx.fillStyle = token.color || "#ffffff";
-          const text = String(token.text ?? "");
-          ctx.fillText(text, curX, ly);
-          curX += ctx.measureText(text).width;
-        }
-      }
-    } else {
-      ctx.font = FONT;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(String(line ?? ""), tx, ly);
-    }
-  }
+  return drawPortraitSpeech(frame, ctx, px - 8, py - 8, w, h, img, lines);
 }

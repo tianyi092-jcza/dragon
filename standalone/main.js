@@ -12,7 +12,7 @@ import { ensureWritableDataDir, resolveDataDir } from './datadir.mjs';
 import { createDiskProgramTree, resolveProgramDir } from './programtree.mjs';
 import { createPackageClient, normalizeServerUrl } from './net/packageclient.mjs';
 import { openStore, setStateValue, stateValue } from './store/db.mjs';
-import { currentProgram, programAsset, sha256Of } from './store/program.mjs';
+import { currentProgram, programFile, sha256Of } from './store/program.mjs';
 import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
 import { deleteGame } from './store/deletegame.mjs';
 import { importPack } from './store/importer.mjs';
@@ -367,7 +367,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     ipcMain.handle('wolong:portraits', () => reply(() => {
       const digits = name => { const match = /^(\d+)\.png$/.exec(name); return match === null ? null : Number(match[1]); };
       if (upgraded) {
-        const digest = currentProgram(store).digest;
+        const digest = runningEngine.digest;
         return store.prepare("SELECT path FROM program_file WHERE digest = ? AND path LIKE 'kao/%.png'").all(digest)
           .map(row => digits(row.path.slice('kao/'.length))).filter(id => id !== null && id <= 620).sort((a, b) => a - b);
       }
@@ -391,7 +391,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       try {
         const { client, base, insecure } = engineClient();
         const manifest = await client.engineManifest();
-        const installed = engineVersionInfo(store);
+        const installed = runningEngine;
         return { base, insecure, available: manifest.digest, publishedAt: manifest.publishedAt,
           installed, pending: manifest.digest !== installed.digest };
       } catch (error) {
@@ -399,19 +399,22 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         return { __error: String(error?.message ?? error) };
       }
     });
-    ipcMain.handle('wolong:engine-upgrade', async () => {
+    ipcMain.handle('wolong:engine-upgrade', async ({ sender }) => {
       try {
         const { client, base } = engineClient();
         const manifest = await client.engineManifest();
-        const installed = engineVersionInfo(store);
+        const installed = runningEngine;
         // 引擎＝可執行的 JS：升級前必須讓人看見「來源主機 + 新摘要」，不能靜默換掉。
         const choice = dialog.showMessageBoxSync({ type: 'question', buttons: ['取消', '下載並升級'], defaultId: 0, cancelId: 0,
           message: '下載並安裝新引擎？',
           detail: `來源：${new URL(base).host}\n新版本：${manifest.digest.slice(0, 12)}\n目前版本：${installed.short ?? '隨程式附帶'}\n\n`
             + '升級後需重新啟動；舊引擎仍留在本機，可在設定頁「回到隨程式附帶」。' });
         if (choice !== 1) return { canceled: true, base };
-        const result = await installEngine(store, { manifestBytes: manifest.bytes, publishedAt: manifest.publishedAt, client });
-        return { ...result, engine: engineVersionInfo(store), relaunchRequired: !result.reused };
+        const onProgress = percent => { if (!sender.isDestroyed()) sender.send('wolong:engine-progress', percent); };
+        onProgress(0);
+        const result = await installEngine(store, { manifestBytes: manifest.bytes, publishedAt: manifest.publishedAt, client,
+          readBundled: diskTree?.read, onProgress });
+        return { ...result, engine: engineVersionInfo(store), relaunchRequired: installed.digest !== result.digest };
       } catch (error) {
         log('error', `engine upgrade failed: ${error?.message ?? error}`);
         return { __error: String(error?.message ?? error) };
@@ -427,7 +430,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       return { rolledBack: changed > 0, programSource: 'bundled', relaunchRequired: changed > 0 };
     }));
     ipcMain.handle('wolong:version', () => ({ appVersion: readAppVersion(), electron: process.versions.electron,
-      engine: bundledEngine(engineVersionInfo(store)), programSource: upgraded ? 'downloaded' : 'bundled',
+      engine: runningEngine, programSource: upgraded ? 'downloaded' : 'bundled',
       canRollback: upgraded }));
     ipcMain.handle('wolong:download-pack', async (_event, gameId) => {
       const { base, insecure } = readServerUrl(store);
@@ -464,11 +467,12 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     });
     // 引擎來源二選一，不逐檔混用：庫裡有目前版本就只讀庫（下載到的升級），
     // 否則退回綠色包隨附的 dist。升級後必須 relaunch 才會生效，因此這裡每次啟動只判定一次。
+    const runningEngine = bundledEngine(engineVersionInfo(store));
     const upgraded = currentProgram(store) !== null;
     const shellRoot = join(import.meta.dirname, 'shell');
     server = createContentServer({
       db: store,
-      readProgramFile: upgraded ? path => programAsset(store, path) : path => diskTree?.read(path) ?? null,
+      readProgramFile: upgraded ? path => programFile(store, runningEngine.digest, path) : path => diskTree?.read(path) ?? null,
       // 殼自己的頁面（我的遊戲庫）：不進程式樹、不影響 programDigest。
       readShellFile: path => {
         const absolute = join(shellRoot, path);

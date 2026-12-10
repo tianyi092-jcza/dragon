@@ -497,16 +497,53 @@ function wire() {
     status('已回到隨程式附帶的引擎，準備重啟…');
     await api.engine.relaunch();
   });
-  document.getElementById('check-engine').addEventListener('click', async () => {
-    status('檢查引擎更新…');
-    const check = await api.engine.check();
-    if (check?.__error) { status(`檢查失敗：${check.__error}`, 'error'); return; }
-    if (!check.pending) { status('引擎已是最新'); return; }
-    if (!window.confirm(`有新引擎版本（${check.available.slice(0, 12)}）。下載並立即重啟？`)) return;
-    const result = await api.engine.upgrade();
-    if (result?.__error) { status(`升級失敗：${result.__error}`, 'error'); return; }
-    status(`已下載 ${result.downloaded} 個檔案，準備重啟…`);
-    await api.engine.relaunch();
+  const engineDialog = document.getElementById('engine-dialog');
+  const bar = document.getElementById('engine-progress');
+  const note = document.getElementById('engine-result');
+  const restart = document.getElementById('engine-restart');
+  const dismiss = document.getElementById('engine-dismiss');
+  engineDialog.addEventListener('cancel', event => { if (dismiss.hidden) event.preventDefault(); });
+  dismiss.addEventListener('click', () => engineDialog.close());
+  restart.addEventListener('click', async () => {
+    restart.disabled = true;
+    try { await api.engine.relaunch(); }
+    catch (error) { note.textContent = `重啟失敗：${error.message}。請手動重新啟動。`; restart.disabled = false; }
+  });
+  document.getElementById('check-engine').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    let off;
+    bar.value = 0;
+    dismiss.hidden = restart.hidden = true;
+    restart.disabled = false;
+    try {
+      status('檢查引擎更新…');
+      const check = await api.engine.check();
+      if (check.__error) throw new Error(check.__error);
+      if (!check.pending) { status('引擎已是最新'); return; }
+      off = api.engine.onProgress(percent => {
+        if (!engineDialog.open) engineDialog.showModal();
+        bar.value = percent;
+        note.textContent = percent === 99 ? '正在安裝…' : `正在核對與下載引擎檔案… ${percent}%`;
+      });
+      const result = await api.engine.upgrade();
+      if (result.canceled) { status('已取消更新'); return; }
+      if (result.__error) throw new Error(result.__error);
+      if (!engineDialog.open) engineDialog.showModal();
+      bar.value = 100;
+      note.textContent = `引擎 ${result.engine.short} 更新成功。重新啟動後生效。`;
+      status(note.textContent);
+      dismiss.textContent = '稍後重啟';
+      restart.hidden = dismiss.hidden = false;
+      restart.focus();
+    } catch (error) {
+      if (!engineDialog.open) engineDialog.showModal();
+      note.textContent = `更新失敗：${error.message}`;
+      status(note.textContent, 'error');
+      dismiss.textContent = '關閉';
+      dismiss.hidden = false;
+      dismiss.focus();
+    } finally { off?.(); button.disabled = false; }
   });
   document.getElementById('load-generals').addEventListener('click', () => {
     const select = document.getElementById('general-game');

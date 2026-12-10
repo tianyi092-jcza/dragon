@@ -1,3 +1,4 @@
+import { drawPortraitSpeech } from "./speechlayout.js";
 import { FONT, DIN, NAVY, GOLD, BEIGE } from "./gamebarstyle.js";
 
 const LIST_HEADER_HEIGHT = 30; // user 2026-11-26：表头加高
@@ -108,6 +109,10 @@ export function hitListDialog(d, px, py) {
     py < d.py + d.h + 8;
   if (inList) return true;
   if (d.footer) {
+    if (d.footerBounds) {
+      const { x, y, w, h } = d.footerBounds;
+      return px >= x && px < x + w && py >= y && py < y + h;
+    }
     return (
       px >= d.fx - 8 &&
       px < d.fx + d.fw + 8 &&
@@ -390,43 +395,6 @@ export function drawListDialog(ctx, d, frame, messageNpc) {
   // 底部提示框（黑底 + 金框 + 头像，文字白色）
   if (d.footer && messageNpc) {
     const { fx, fy, fw, fh } = d;
-    const ftw = Math.ceil((fw + 16) / 16),
-      fth = Math.ceil((fh + 16) / 16);
-    const { x, y, h } = frame.drawWindow(ctx, fx, fy, ftw, fth, "black");
-    const ph = 64;
-    ctx.drawImage(messageNpc, x, y, ph, ph);
-    ctx.font = FONT;
-    ctx.textBaseline = "top";
-    ctx.fillStyle = "#ffffff"; // ★所有提示弹窗的文字为白色
-    const tx = x + ph + 14;
-    const maxTextW = Math.max(40, (ftw - 1) * 16 - ph - 28);
-
-    // 自动折行 (Auto-wrap)
-    const rawText = String(d.footer.text ?? "");
-    const lines = [];
-    for (const paragraph of rawText.split("\n")) {
-      if (!paragraph) {
-        lines.push("");
-        continue;
-      }
-      let cur = "";
-      for (const ch of paragraph) {
-        const test = cur + ch;
-        if (ctx.measureText(test).width > maxTextW && cur.length > 0) {
-          lines.push(cur);
-          cur = ch;
-        } else {
-          cur = test;
-        }
-      }
-      if (cur) lines.push(cur);
-    }
-
-    const lineH = 20;
-    const totalH = lines.length * lineH;
-    const startY = y + Math.max(4, Math.floor((h - totalH) / 2));
-    lines.forEach((line, li) => {
-      ctx.fillText(line, tx, startY + li * lineH);
-    });
+    d.footerBounds = drawPortraitSpeech(frame, ctx, fx, fy, fw, fh, messageNpc, d.footer.text, 0);
   }
 }

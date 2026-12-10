@@ -16,6 +16,7 @@ import {
 } from "../game/tacticalbattle.js";
 import { BattleScript } from "../game/battlescript.js";
 import { BattleDialoguePresentation } from "../ui/battledialogue.js";
+import { speechSentences } from '../ui/speechlayout.js';
 import { BATTLE_PANEL_SPECS, POPUP_FONT_PX } from "../ui/battlepanels.js";
 import {
   issueOriginalCommandByGroupNumber,
@@ -666,7 +667,22 @@ export class BattleView {
     if (name) name.textContent = capture.speaker.name;
     // Web presentation: keep the separate name row, but reflow speech across
     // original TALK hard breaks. The captured text/lines and rule events stay raw.
-    if (text) text.textContent = capture.text.replace(/[\r\n]+/g, "");
+    if (box && text) {
+      const spec = BATTLE_PANEL_SPECS.dialogue;
+      const gutter = spec.inset * 2 + spec.portrait + spec.copyGap;
+      const spans = speechSentences(capture.text).map(parts => {
+        const span = document.createElement('span');
+        span.textContent = parts.map(p => p.text).join('');
+        return span;
+      });
+      text.replaceChildren(...spans);
+      // DOM 與 Canvas 的 kerning / 像素取整不同，以真正的 DOM 字寬決定戰術框。
+      const widths = spans.map(span => span.getBoundingClientRect().width);
+      box.style.setProperty('--speech-width', `${Math.ceil(Math.max(spec.width, ...widths.map(w => w + gutter)))}px`);
+      spans.forEach((span, i) => {
+        span.style.fontSize = `min(${POPUP_FONT_PX}px, round(down, calc((100vw - ${gutter}px) / ${Math.max(1, widths[i] / POPUP_FONT_PX)}), 1px))`;
+      });
+    }
     if (face) face.removeAttribute("src");
     // Retained slot + portrait resolve the world's captured chapter binding,
     // never commander/generalIdx or a live name lookup. Rule captures stay untouched.
@@ -1006,8 +1022,8 @@ export class BattleView {
     }
 
     for (const box of document.querySelectorAll(dialogue.selector)) {
-      box.style.width = `${dialogue.width}px`;
-      box.style.height = `${dialogue.height}px`;
+      box.style.width = `min(100vw, var(--speech-width, ${dialogue.width}px))`;
+      box.style.minHeight = `${dialogue.height}px`;
       box.style.padding = `${dialogue.inset}px`;
       box.style.gridTemplateColumns = `${dialogue.portrait}px 1fr`;
       if (box.dataset.originalSide === "1") {

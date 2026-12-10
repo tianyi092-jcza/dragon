@@ -293,10 +293,12 @@ function readOnly(s, action) {
 // BattleView rendering/routing tests. No fake rule handlers or hand-written text.
 const controls = new Map(),
   images = new Map();
-const ctx = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
+const ctx = new Proxy({ measureText: text => ({ width: text.length * 16 }) }, { get: (target, key) => target[key] ?? (() => {}) });
 const element = () => ({
   dataset: {},
-  style: {},
+  style: { setProperty() {} },
+  getBoundingClientRect() { return { width: this.textContent.length * 16 }; },
+  replaceChildren(...nodes) { this.textContent = nodes.map(n => n.textContent).join(''); },
   textContent: "",
   src: "",
   classList: { toggle() {} },
@@ -310,6 +312,7 @@ const element = () => ({
   getContext: () => ctx,
 });
 globalThis.document = {
+  createElement: element,
   hidden: false,
   querySelector(selector) {
     if (!controls.has(selector)) controls.set(selector, element());

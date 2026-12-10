@@ -565,7 +565,7 @@
         display: none;
         grid-template-columns: var(--battle-dialogue-portrait) 1fr;
         width: var(--battle-dialogue-width);
-        height: var(--battle-dialogue-height);
+        min-height: var(--battle-dialogue-height);
         box-sizing: border-box;
         padding: var(--battle-dialogue-inset);
         /* Dialogue is presentation-only; command/card controls remain clickable. */
@@ -591,7 +591,7 @@
       .battle-dialogue > :not(.battle-window-frame) { position: relative; z-index: 1; }
       .battle-dialogue-copy {
         min-width: 0;
-        height: var(--battle-dialogue-portrait);
+        min-height: var(--battle-dialogue-portrait);
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
@@ -608,11 +608,11 @@
         text-overflow: clip;
       }
       .battle-dialogue-text {
-        max-height: calc(var(--battle-dialogue-line-height) * 2);
-        overflow: hidden;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        word-break: normal;
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .battle-dialogue-text > span {
+        white-space: nowrap;
       }
     </style>
     <link rel="stylesheet" href="intro/styles.css" />

@@ -1,3 +1,4 @@
+import { drawPortraitSpeech } from "./speechlayout.js";
 // 游戏主界面 UI — 顶部工具栏 + 军师子菜单 + 小地图 + 资源面板 + 设置菜单
 //
 // 布局逆向依据:
@@ -859,45 +860,15 @@ export class GameBar {
     const fh = 64;
     const fx = Math.round((innerWidth - fw) / 2);
     const fy = innerHeight - (fh + 16) - 24; // 底部留 24px 间距
-    const ftw = Math.ceil((fw + 16) / 16);
-    const fth = Math.ceil((fh + 16) / 16);
-    const { x, y } = this._drawWindow(ctx, fx, fy, ftw, fth, "black");
-    const ph = 64;
-    ctx.drawImage(this.imgs.messageNpc, x, y, ph, ph);
-    ctx.font = FONT;
-    ctx.textBaseline = "top";
-    ctx.fillStyle = "#ffffff";
-    const tx = x + ph + 14;
-    const maxTextW = Math.max(40, (ftw - 1) * 16 - ph - 28);
-
-    const lines = [];
-    for (const paragraph of String(rawText ?? "").split("\n")) {
-      if (!paragraph) {
-        lines.push("");
-        continue;
-      }
-      let cur = "";
-      for (const char of paragraph) {
-        if (ctx.measureText(cur + char).width > maxTextW) {
-          lines.push(cur);
-          cur = char;
-        } else {
-          cur += char;
-        }
-      }
-      if (cur) lines.push(cur);
-    }
-
-    const lineH = 18;
-    const totalH = lines.length * lineH;
-    const textStartY = y + Math.max(0, Math.floor((ph - totalH) / 2));
-    lines.forEach((line, li) => {
-      ctx.fillText(line, tx, textStartY + li * lineH);
-    });
+    this.bottomPromptBounds = drawPortraitSpeech(this._panelFrame, ctx, fx, fy, fw, fh, this.imgs.messageNpc, rawText, 0);
   }
 
   _hitBottomPromptWindow(px, py) {
     if (!this.marchingOrder) return false;
+    if (this.bottomPromptBounds) {
+      const { x, y, w, h } = this.bottomPromptBounds;
+      return px >= x && px < x + w && py >= y && py < y + h;
+    }
     const fw = 480;
     const fh = 64;
     const fx = Math.round((innerWidth - fw) / 2);

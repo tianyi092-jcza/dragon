@@ -1,91 +1,61 @@
-// 提示框自动回行：原版TALK固定分行不断行，全流按框宽measure折行。
-import assert from "node:assert/strict";
-import test from "node:test";
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { drawProposalAudience } from '../web/src/ui/audienceview.js';
+import { drawGeneralCardBox } from '../web/src/ui/messagecard.js';
+import { speechLayout } from '../web/src/ui/speechlayout.js';
 
 globalThis.innerWidth = 640;
 globalThis.innerHeight = 400;
-
-const { drawGeneralCardBox } = await import("../web/src/ui/messagecard.js");
-
-const CHAR = 10;
-function stubCtx(drawn) {
-  return {
-    font: "",
-    fillStyle: "",
-    textBaseline: "",
-    measureText(text) {
-      return { width: String(text).length * CHAR };
-    },
-    fillText(text, x, y) {
-      drawn.push({ text: String(text), x, y, font: this.font, fill: this.fillStyle });
-    },
-    drawImage() {},
-    fillRect() {},
-  };
+function fixture() {
+  const drawn = [], frames = [];
+  const ctx = { font: '', measureText(text) { return { width: Array.from(text).length * 16 }; },
+    fillText(text, x, y, width) { drawn.push({ text, x, y, width, font: this.font, color: this.fillStyle }); },
+    fillRect() {}, drawImage() {} };
+  const frame = { drawWindow(_, x, y, w, h) { frames.push({ x, y, w: w * 16, h: h * 16 }); return null; } };
+  return { ctx, frame, drawn, frames };
 }
 
-function drawBox(lines, w = 304, h = 80) {
-  const drawn = [];
-  const frame = { drawWindow: (_ctx, px, py) => ({ x: px + 8, y: py + 8, w, h }) };
-  drawGeneralCardBox(frame, stubCtx(drawn), 100, 100, w, h, null, lines);
-  return drawn;
-}
-
-test("TALK固定分行被打散重排：跨原行边界续接", () => {
-  const drawn = drawBox([
-    [{ text: "ABCDEFGHIJ", color: "#ffffff" }, { text: "KLMNOPQRST", color: "#ffe000" }],
-    [{ text: "UVWXYZ", color: "#ffffff" }],
-  ]);
-  // 框内宽210px=21字符：26字符流应折为21+5，原行边界消失。
-  const rows = [];
-  for (const d of drawn) {
-    const last = rows.at(-1);
-    if (last && last.y === d.y) last.text += d.text;
-    else rows.push({ y: d.y, text: d.text });
-  }
-  assert.deepEqual(
-    rows.map((r) => r.text),
-    ["ABCDEFGHIJKLMNOPQRSTU", "VWXYZ"],
-  );
+test('出陣接見上下框各自保留整句、逗號及句末問號', () => {
+  const { frame, ctx, drawn } = fixture();
+  drawProposalAudience(frame, ctx, { monarchLines: ['軍師，戰況有所不利嗎', '？'], advLines: ['若請主公出陣，將士的', '士氣也會提高吧。'] }, {});
+  assert.deepEqual(drawn.map(t => t.text), ['軍師，戰況有所不利嗎？', '若請主公出陣，將士的士氣也會提高吧。']);
 });
 
-test("字符串内\\n不断行：拼入流中", () => {
-  const drawn = drawBox(["AB\nCDEFGHIJKLMNOPQRSTUVWX"]);
-  const rows = [];
-  for (const d of drawn) {
-    const last = rows.at(-1);
-    if (last && last.y === d.y) last.text += d.text;
-    else rows.push({ y: d.y, text: d.text });
+test('接見上下框最多各搭住插畫一條邊；預算及進言共用位置', () => {
+  for (const [type, step] of [['domestic-budget', 'budget_advisor_result'], ['envoy-budget', 'envoy_budget_result'], ['proposal', 'choose_reason'], ['incoming', 'incoming_diplomacy_choice']]) {
+    const { frame, ctx, frames } = fixture();
+    drawProposalAudience(frame, ctx, { type, step, monarchLines: ['問？'], advLines: ['答。'], workerResultLines: ['問？'], advisorResultLines: ['答。'] }, {});
+    const [art, top, bottom] = frames;
+    assert.ok(top.y >= 0 && top.y + top.h <= art.y + 16);
+    // 640×400 下屏幕下沿限制下框，其頂部仍低於插畫中心。
+    assert.ok(bottom.y >= art.y + art.h / 2 && bottom.y + bottom.h <= innerHeight);
   }
-  assert.deepEqual(
-    rows.map((r) => r.text),
-    ["ABCDEFGHIJKLMNOPQRSTU", "VWX"],
-  );
 });
 
-test("颜色与数字字体随片断保留", () => {
-  const drawn = drawBox([
-    [{ text: "AB", color: "#ffe000" }, { text: "CD", color: "#ffffff", isNum: true }],
-  ]);
-  assert.equal(drawn[0].fill, "#ffe000");
-  assert.equal(drawn[1].fill, "#ffffff");
-  assert.match(drawn[1].font, /Oswald/);
-  assert.ok(!/Oswald/.test(drawn[0].font));
+test('按句擴框並收回畫面內，保留同句內姓名顏色及數字字型', () => {
+  const { frame, ctx, drawn, frames } = fixture();
+  const bounds = drawGeneralCardBox(frame, ctx, 510, 40, 256, 80, null, ['今後需要撥給', [{ text: '關羽', color: '#ffe000' }, { text: '1200', isNum: true }], '金，請主公\r\n裁定。']);
+  assert.deepEqual(bounds, frames[0]);
+  assert.ok(bounds.w > 272 && bounds.x >= 0 && bounds.x + bounds.w <= innerWidth);
+  assert.equal(new Set(drawn.map(p => p.y)).size, 1);
+  assert.ok(drawn.every(p => p.font.includes('16px')));
+  assert.equal(drawn[1].color, '#ffe000'); assert.match(drawn[2].font, /Oswald/);
 });
 
-test("每行不超框宽", () => {
-  const drawn = drawBox([
-    [{ text: "0123456789".repeat(10), color: "#ffffff" }],
-    "汉字测试".repeat(20),
-  ]);
-  const byRow = new Map();
-  for (const d of drawn) {
-    const row = byRow.get(d.y) ?? { x0: Infinity, x1: -Infinity };
-    row.x0 = Math.min(row.x0, d.x);
-    row.x1 = Math.max(row.x1, d.x + d.text.length * CHAR);
-    byRow.set(d.y, row);
-  }
-  for (const [y, row] of byRow) {
-    assert.ok(row.x1 - row.x0 <= 210, `row y=${y} width ${row.x1 - row.x0}`);
+test('超過屏寬只縮該句，連續標點與引號不落到下一句', () => {
+  const { frame, ctx, drawn } = fixture();
+  const long = '很長的句子，'.repeat(10) + '怎麼辦？！」';
+  drawGeneralCardBox(frame, ctx, 0, 40, 256, 80, null, [long, '明白。']);
+  assert.deepEqual(drawn.map(p => p.text), [long, '明白。']);
+  assert.ok(parseFloat(drawn[0].font) < 16); assert.equal(parseFloat(drawn[1].font), 16);
+  assert.ok(drawn[0].x + drawn[0].width <= innerWidth);
+  assert.ok(drawn[1].y > drawn[0].y);
+});
+
+test('兩句合得下可同行；合不下只在句界換行', () => {
+  const { ctx } = fixture();
+  for (const [width, expected] of [[112, 1], [64, 2]]) {
+    const { rows } = speechLayout(ctx, '收到！遵命。', width, width);
+    assert.equal(rows.length, expected); assert.ok(rows.every(r => r.scale === 1));
   }
 });

@@ -88,6 +88,14 @@
   </div>
 </div>
 
+<dialog id="engine-dialog" aria-labelledby="engine-title">
+  <h2 id="engine-title">引擎更新</h2>
+  <progress id="engine-progress" max="100" value="0" aria-label="引擎更新進度"></progress>
+  <p id="engine-result" role="status"></p>
+  <button type="button" id="engine-dismiss" hidden>關閉</button>
+  <button type="button" id="engine-restart" hidden>確認重啟</button>
+</dialog>
+
 <div id="portrait-modal" class="modal" hidden>
   <div class="modal-card portrait-card" role="dialog" aria-modal="true" aria-labelledby="portrait-title">
     <h2 id="portrait-title">選擇頭像</h2>

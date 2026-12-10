@@ -1,3 +1,4 @@
+import { drawPortraitSpeech } from "./speechlayout.js";
 import { FONT, DIN } from "./gamebarstyle.js";
 import { getFinancePanelData } from "../game/economy.js";
 
@@ -19,72 +20,8 @@ export function drawFinanceDialog(frame, ctx, fd, sc, imgs) {
   const targetInfoOx =
     infoOx ?? Math.round((innerWidth - infoWTiles * 16) / 2);
   const targetInfoOy = infoOy ?? innerHeight - infoHTiles * 16 - 8;
-  const infoWin = frame.drawWindow(
-    ctx,
-    targetInfoOx,
-    targetInfoOy,
-    infoWTiles,
-    infoHTiles,
-    "black",
-  );
-  const ix = infoWin ? infoWin.x : targetInfoOx + 8;
-  const iy = infoWin ? infoWin.y : targetInfoOy + 8;
-  const iw = infoWin ? infoWin.w : (infoWTiles - 1) * 16;
-  const ih = infoWin ? infoWin.h : (infoHTiles - 1) * 16;
-
-  // 左侧提示头像 64×64 (紧贴内框左上角，统一使用 message_npc)
-  const advImg = imgs?.messageNpc || fd.advisorImg;
-  if (advImg) {
-    ctx.drawImage(
-      advImg,
-      0,
-      0,
-      advImg.naturalWidth || advImg.width || 64,
-      advImg.naturalHeight || advImg.height || 64,
-      ix,
-      iy,
-      64,
-      64,
-    );
-  } else {
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(ix, iy, 64, 64);
-  }
-
-  // 右侧提示文字 (自动回行)
-  ctx.font = FONT;
-  ctx.textBaseline = "top";
-  ctx.fillStyle = "#ffffff";
-  const tx = ix + 64 + 14;
-  const maxTextW = Math.max(60, iw - 64 - 28);
-
-  const infoText = "請指示下個月以後的財政予定。";
-  const renderLines = [];
-  for (const paragraph of infoText.split("\n")) {
-    if (!paragraph) {
-      renderLines.push("");
-      continue;
-    }
-    let cur = "";
-    for (let i = 0; i < paragraph.length; i++) {
-      const ch = paragraph[i];
-      const test = cur + ch;
-      if (ctx.measureText(test).width > maxTextW && cur.length > 0) {
-        renderLines.push(cur);
-        cur = ch;
-      } else {
-        cur = test;
-      }
-    }
-    if (cur) renderLines.push(cur);
-  }
-
-  const lineH = 20;
-  const totalTextH = renderLines.length * lineH;
-  const startTy = iy + Math.max(4, Math.floor((ih - totalTextH) / 2));
-  renderLines.forEach((line, li) => {
-    ctx.fillText(line, tx, startTy + li * lineH);
-  });
+  drawPortraitSpeech(frame, ctx, targetInfoOx, targetInfoOy, (infoWTiles - 1) * 16, (infoHTiles - 1) * 16,
+    imgs?.messageNpc || fd.advisorImg, "請指示下個月以後的財政予定。", 0);
 
   // ── 1. 财政主弹窗 (金框 + 云纹底) ──
   const win = frame.drawWindow(ctx, ox, oy, wTiles, hTiles, "cloud");

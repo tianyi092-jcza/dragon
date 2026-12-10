@@ -1,4 +1,5 @@
-import { FONT, DIN } from "./gamebarstyle.js";
+import { drawPortraitSpeech } from "./speechlayout.js";
+import { FONT } from "./gamebarstyle.js";
 
 export function drawProposalAudience(frame, ctx, p, imgs) {
   if (!p) return;
@@ -12,12 +13,20 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
   // 这里必须直接返回，避免 proposalAudience 再叠画一个空白/重复窗口。
   if (isBudget && p.step === "budget_report") return;
 
+  const winW = 288, winH = 176;
+  const winX = Math.round((iw - winW) / 2);
+  const winY = Math.round((ih - winH) / 2) + 20;
+  // 上框以插畫上緣為底線，下框從插畫下緣起排，各只搭住 8px。
+  // 矮視窗無法上下排開時，先利用插畫兩側的空間，長句仍可擴框。
+  const sideWidth = Math.max(144, Math.min(speechWidth, winX - 16));
+  const topW = winY < 88 ? sideWidth : speechWidth;
+  const btmW = ih - winY - winH < 88 ? sideWidth : speechWidth;
+  const topX = Math.max(0, winX - topW + 16);
+  const btmX = Math.min(iw - btmW - 16, winX + winW - 16);
+  const topY = winY + 8, btmY = winY + winH - 8;
+  const topH = 80, btmH = 80;
+
   if (isBudget) {
-    // ── 预算议政流程规格 (288×176 背景大图，原寸不拉伸) ──
-    const winW = 288;
-    const winH = 176;
-    const winX = Math.round((iw - winW) / 2);
-    const winY = Math.round((ih - winH) / 2) + 20;
 
     const bgWin = frame.drawWindow(ctx, winX - 8, winY - 8, 19, 12, "black");
     const cx = bgWin ? bgWin.x : winX;
@@ -32,10 +41,6 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     }
 
     // 左上方: 内政官/外交官发言框
-    const topW = speechWidth;
-    const topH = 80;
-    const topX = Math.max(8, winX - 192);
-    const topY = Math.max(36, winY - 40);
 
     let topLines = null;
     if (
@@ -54,15 +59,10 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     }
 
     if (topLines) {
-      drawSpeechBox(frame, ctx, topX, topY, topW, topH, p.workerImg, topLines);
+      drawPortraitSpeech(frame, ctx, topX, topY, topW, topH, p.workerImg, topLines, 8, true);
     }
 
     // 右下方: 君主发言框
-    const btmW = speechWidth;
-    const btmH = 80;
-    const btmX = Math.min(iw - btmW - 24, winX + 160);
-    const btmY = Math.min(ih - btmH - 8, winY + 136);
-
     let btmLines = null;
     if (
       p.step === "budget_advisor_result" ||
@@ -74,7 +74,7 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     }
 
     if (btmLines) {
-      drawSpeechBox(
+      drawPortraitSpeech(
         frame, ctx,
         btmX,
         btmY,
@@ -135,10 +135,6 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
   }
 
   // ── 以下为传统进言提案流程 (敌对/停战/请援等) ──
-  const winW = 288;
-  const winH = 176;
-  const winX = Math.round((iw - winW) / 2);
-  const winY = Math.round((ih - winH) / 2) + 20;
 
   const bgWin = frame.drawWindow(ctx, winX - 8, winY - 8, 19, 12, "black");
   const cx = bgWin ? bgWin.x : winX;
@@ -152,28 +148,20 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     ctx.fillRect(cx, cy, 288, 176);
   }
 
-  // 2. 上方君主发言框 (17×5 tiles = 272×80，位于左上错落)
-  const topW = speechWidth;
-  const topH = 80;
-  const topX = Math.max(8, winX - 192);
-  const topY = Math.max(40, winY - 16);
-  drawSpeechBox(
+  // 上方君主发言框
+  drawPortraitSpeech(
     frame, ctx,
     topX,
     topY,
     topW,
     topH,
     p.monarchImg,
-    p.monarchLines,
+    p.monarchLines, 8, true,
   );
 
   // 3. 下方军师发言框 (17×5 tiles = 272×80，位于右下错落)
   if (p.advLines) {
-    const btmW = speechWidth;
-    const btmH = 80;
-    const btmX = Math.min(iw - btmW - 24, winX + 160);
-    const btmY = Math.min(ih - btmH - 8, winY + 136);
-    drawSpeechBox(frame, ctx, btmX, btmY, btmW, btmH, p.advImg, p.advLines);
+    drawPortraitSpeech(frame, ctx, btmX, btmY, btmW, btmH, p.advImg, p.advLines);
   }
 
   // 4. 开战理由选择菜单 (11×7 tiles = 176×112，位于中间偏左)
@@ -225,78 +213,5 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     });
   } else {
     p.reasonsRect = null;
-  }
-}
-
-function drawSpeechBox(frame, ctx, px, py, w, h, img, lines) {
-  const tw = Math.ceil((w + 16) / 16);
-  // Wrap after substituting live names; retain each token's colour and font.
-  const wrapped = [];
-  for (const line of (Array.isArray(lines) ? lines : [lines])) {
-    let row = [], used = 0;
-    for (const token of (Array.isArray(line) ? line : [line])) {
-      ctx.font = token?.isNum ? DIN : FONT;
-      let text = '';
-      for (const char of String(token?.text ?? token ?? '')) {
-        const width = ctx.measureText(char).width;
-        if (used && used + width > w - 94) {
-          if (text) row.push({ text, color: token?.color, isNum: token?.isNum });
-          wrapped.push(row); row = []; text = ''; used = 0;
-        }
-        text += char; used += width;
-      }
-      if (text) row.push({ text, color: token?.color, isNum: token?.isNum });
-    }
-    wrapped.push(row);
-  }
-  const th = Math.ceil((Math.max(h, wrapped.length * 18 + 16) + 16) / 16);
-  py = Math.max(0, Math.min(py, innerHeight - th * 16));
-  const win = frame.drawWindow(ctx, px, py, tw, th, "black");
-  const x = win ? win.x : px + 8;
-  const y = win ? win.y : py + 8;
-  const ch = win ? win.h : (th - 1) * 16;
-
-  // 左侧头像 64×64 (垂直居中于黑框内，避免溢出到边框)
-  const imgY = y + Math.max(0, Math.floor((ch - 64) / 2));
-  if (img) {
-    ctx.drawImage(img, x + 8, imgY, 64, 64);
-  } else {
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(x + 8, imgY, 64, 64);
-  }
-
-  // 右侧文字
-  if (!lines) return;
-  ctx.textBaseline = "top";
-  const tx = x + 8 + 64 + 14;
-  const lineH = 18;
-  const rawLines = wrapped;
-  const totalH = rawLines.length * lineH;
-  const startY = y + Math.max(8, Math.floor((ch - totalH) / 2));
-
-  for (let li = 0; li < rawLines.length; li++) {
-    const line = rawLines[li];
-    const ly = startY + li * lineH;
-    if (Array.isArray(line)) {
-      let curX = tx;
-      for (const token of line) {
-        if (typeof token === "string") {
-          ctx.font = FONT;
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(token, curX, ly);
-          curX += ctx.measureText(token).width;
-        } else if (token && typeof token === "object") {
-          ctx.font = token.isNum ? DIN : FONT;
-          ctx.fillStyle = token.color || "#ffffff";
-          const text = String(token.text ?? "");
-          ctx.fillText(text, curX, ly);
-          curX += ctx.measureText(text).width;
-        }
-      }
-    } else {
-      ctx.font = FONT;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(String(line ?? ""), tx, ly);
-    }
   }
 }
