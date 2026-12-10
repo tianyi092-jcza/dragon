@@ -11,7 +11,7 @@ import { createContentServer } from './contentserver.mjs';
 import { ensureWritableDataDir, resolveDataDir } from './datadir.mjs';
 import { createDiskProgramTree, resolveProgramDir } from './programtree.mjs';
 import { createPackageClient, normalizeServerUrl } from './net/packageclient.mjs';
-import { openStore, setStateValue, stateValue } from './store/db.mjs';
+import { openStore } from './store/db.mjs';
 import { currentProgram, programAsset, sha256Of } from './store/program.mjs';
 import { engineVersionInfo, installEngine } from './store/engineupgrade.mjs';
 import { deleteGame } from './store/deletegame.mjs';
@@ -87,7 +87,6 @@ let saves = null;
 let server = null; // ready 前為 null：未就緒一律 503，不讓例外穿透 protocol handler
 
 // app_state 键：是否已看过开场（单机版不用浏览器存储）。
-const INTRO_SEEN = 'intro.seen';
 
 const unavailable = reason => new Response(JSON.stringify({ error: reason }), {
   status: 503,
@@ -124,6 +123,8 @@ function createWindow() {
     // sandbox: false 只為了讓 preload 能 require 本地 savesadapter.cjs（沙箱 preload 不能載入相對檔案）。
     // 渲染進程仍然沒有 Node：nodeIntegration 關、contextIsolation 開，只暴露存檔橋。
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false, backgroundThrottling: false,
+      // 開場音樂要「打開即播」：不依賴使用者手勢，否則每次啟動都停在「開始播放」按鈕上。
+      autoplayPolicy: 'no-user-gesture-required',
       preload: join(import.meta.dirname, 'preload.cjs') },
   });
   // 導航與權限只認自己：preload 對所有導航都會生效，因此「視窗被帶到外部頁面」等於把
@@ -285,16 +286,8 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     ipcMain.on('wolong:save-tx', (event, payload) => { event.returnValue = reply(() => saves.handle(payload)); });
     ipcMain.on('wolong:save-catalogs', event => { event.returnValue = reply(() => saves.readCatalogs()); });
     // 武將覆蓋（扁平表）：preload 在開機時同步取一次，裝配時由引擎套用。
-    // 開場看過旗標（SQLite app_state）：殼不用 sessionStorage，重開不重播整段動畫。
-    ipcMain.on('wolong:intro-seen', event => {
-      event.returnValue = reply(() => stateValue(store, INTRO_SEEN) === '1');
-    });
-    ipcMain.on('wolong:intro-mark-seen', event => {
-      event.returnValue = reply(() => {
-        if (stateValue(store, INTRO_SEEN) !== '1') setStateValue(store, INTRO_SEEN, '1');
-        return true;
-      });
-    });
+    // 開場不再有「看過」旗標：用戶 m1149／m1151 要求每次啟動與每次刷新都完整播開場，
+    // 這個決定放在 web/intro/app.js（殼內一律播，不讀寫任何儲存）。
     ipcMain.on('wolong:general-overrides', event => {
       event.returnValue = reply(() => {
         // 扁平表：generalId（本身含遊戲前綴）→ 覆蓋欄位；只帶有覆蓋的鍵，其餘繼承章節原值。

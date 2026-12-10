@@ -45,12 +45,6 @@ const library = Object.freeze({
   setServer: value => ipcRenderer.invoke('wolong:library-set-server', value),
   remove: gameId => ipcRenderer.invoke('wolong:game-delete', gameId),
 });
-// 開場「看過」旗標：殼內不碰瀏覽器儲存，改存 SQLite（app_state 的 intro.seen）。
-// 同步取值：開場在最早期就要決定播完整動畫還是直接出選單。
-const intro = Object.freeze({
-  seen: () => call('wolong:intro-seen', null) === true,
-  markSeen: () => call('wolong:intro-mark-seen', null) === true,
-});
 const generals = Object.freeze({
   list: gameId => ipcRenderer.invoke('wolong:generals-list', gameId),
   save: row => ipcRenderer.invoke('wolong:general-save', row),
@@ -61,7 +55,6 @@ const generals = Object.freeze({
 
 contextBridge.exposeInMainWorld('wolongShell', Object.freeze({
   assembly: Object.freeze({ overrides }),
-  intro,
   library,
   generals,
   packs,
