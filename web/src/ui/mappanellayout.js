@@ -11,9 +11,10 @@ export function mapPanelLayout({ width, height, miniOpen, resOpen, world, positi
     h: height - top - edge - border * 2 - bannerHeight - (resOpen ? 208 + gap : 0) };
   const box = pickMinimapBox(room);
   const panels = [];
-  if (miniOpen) panels.push({ kind: "mini", w: Math.ceil((box.w + border * 2) / 16) * 16,
+  const panelWidth = Math.max(256, Math.ceil((box.w + border * 2) / 16) * 16);
+  if (miniOpen) panels.push({ kind: "mini", w: panelWidth,
     h: Math.ceil((box.h + bannerHeight + border * 2) / 16) * 16, mapWidth: box.w, mapHeight: box.h });
-  if (resOpen) panels.push({ kind: "res", w: 224, h: 208 });
+  if (resOpen) panels.push({ kind: "res", w: panelWidth, h: 208 });
   const total = panels.reduce((sum, p) => sum + p.h, 0) + Math.max(0, panels.length - 1) * gap;
   // Probe the actual initial positions, including the short-screen row.
   // Only layouts whose panels would cover the advisor strip move below it.

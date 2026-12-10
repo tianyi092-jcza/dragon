@@ -30548,7 +30548,7 @@ const jO = ["aria-busy"], zO = {
     }
     function fe(G, te) {
       if (te.name !== void 0) {
-        if (!te.name) return "姓名不可空白。";
+        if (!te.name || [...te.name].length > 5) return "姓名須為一至五個字。";
         if (S.value.some((pe) => pe.generalId !== G.generalId && f(pe.name) === te.name)) return "姓名「" + te.name + "」已被其他武將使用。";
       }
       for (const [pe, xe] of Object.entries(te.ability ?? {}))
@@ -30816,9 +30816,10 @@ const jO = ["aria-busy"], zO = {
                           key: 0,
                           modelValue: i[pe.key],
                           "onUpdate:modelValue": (Z) => i[pe.key] = Z,
+                          placeholder: pe.key === "name" ? "最多5字" : void 0,
                           "data-input": pe.key,
                           disabled: e.busy
-                        }, null, 8, ["modelValue", "onUpdate:modelValue", "data-input", "disabled"])) : (x(), P(
+                        }, null, 8, ["modelValue", "onUpdate:modelValue", "placeholder", "data-input", "disabled"])) : (x(), P(
                           "span",
                           OA,
                           ie(pe.key === "name" ? xe.name ?? "未配置" : xe[pe.key] || "—"),
@@ -31011,7 +31012,7 @@ const jO = ["aria-busy"], zO = {
       })) : ve("v-if", !0)
     ]));
   }
-}, WA = /* @__PURE__ */ wa(_A, [["__scopeId", "data-v-7a9d8aee"]]), HA = {
+}, WA = /* @__PURE__ */ wa(_A, [["__scopeId", "data-v-9031ecb5"]]), HA = {
   id: "copy",
   class: "module-card"
 }, UA = {

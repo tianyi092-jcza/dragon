@@ -5,6 +5,7 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
 
   const iw = innerWidth;
   const ih = innerHeight;
+  const speechWidth = Math.min(416, Math.max(144, Math.floor((iw - 32) / 16) * 16));
   const isBudget = p.type === "domestic-budget" || p.type === "envoy-budget";
 
   // TALK 56/57 报告阶段由现有 generalCard 系统底部提示框绘制；
@@ -31,9 +32,9 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     }
 
     // 左上方: 内政官/外交官发言框
-    const topW = 256;
+    const topW = speechWidth;
     const topH = 80;
-    const topX = Math.max(8, winX - 48);
+    const topX = Math.max(8, winX - 192);
     const topY = Math.max(36, winY - 40);
 
     let topLines = null;
@@ -57,9 +58,9 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
     }
 
     // 右下方: 君主发言框
-    const btmW = 256;
+    const btmW = speechWidth;
     const btmH = 80;
-    const btmX = Math.min(iw - btmW - 8, winX + 80);
+    const btmX = Math.min(iw - btmW - 24, winX + 160);
     const btmY = Math.min(ih - btmH - 8, winY + 136);
 
     let btmLines = null;
@@ -152,9 +153,9 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
   }
 
   // 2. 上方君主发言框 (17×5 tiles = 272×80，位于左上错落)
-  const topW = 272;
+  const topW = speechWidth;
   const topH = 80;
-  const topX = Math.max(8, winX - 72);
+  const topX = Math.max(8, winX - 192);
   const topY = Math.max(40, winY - 16);
   drawSpeechBox(
     frame, ctx,
@@ -168,9 +169,9 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
 
   // 3. 下方军师发言框 (17×5 tiles = 272×80，位于右下错落)
   if (p.advLines) {
-    const btmW = 272;
+    const btmW = speechWidth;
     const btmH = 80;
-    const btmX = Math.min(iw - btmW - 8, winX + 120);
+    const btmX = Math.min(iw - btmW - 24, winX + 160);
     const btmY = Math.min(ih - btmH - 8, winY + 136);
     drawSpeechBox(frame, ctx, btmX, btmY, btmW, btmH, p.advImg, p.advLines);
   }
@@ -229,7 +230,27 @@ export function drawProposalAudience(frame, ctx, p, imgs) {
 
 function drawSpeechBox(frame, ctx, px, py, w, h, img, lines) {
   const tw = Math.ceil((w + 16) / 16);
-  const th = Math.ceil((h + 16) / 16);
+  // Wrap after substituting live names; retain each token's colour and font.
+  const wrapped = [];
+  for (const line of (Array.isArray(lines) ? lines : [lines])) {
+    let row = [], used = 0;
+    for (const token of (Array.isArray(line) ? line : [line])) {
+      ctx.font = token?.isNum ? DIN : FONT;
+      let text = '';
+      for (const char of String(token?.text ?? token ?? '')) {
+        const width = ctx.measureText(char).width;
+        if (used && used + width > w - 94) {
+          if (text) row.push({ text, color: token?.color, isNum: token?.isNum });
+          wrapped.push(row); row = []; text = ''; used = 0;
+        }
+        text += char; used += width;
+      }
+      if (text) row.push({ text, color: token?.color, isNum: token?.isNum });
+    }
+    wrapped.push(row);
+  }
+  const th = Math.ceil((Math.max(h, wrapped.length * 18 + 16) + 16) / 16);
+  py = Math.max(0, Math.min(py, innerHeight - th * 16));
   const win = frame.drawWindow(ctx, px, py, tw, th, "black");
   const x = win ? win.x : px + 8;
   const y = win ? win.y : py + 8;
@@ -249,7 +270,7 @@ function drawSpeechBox(frame, ctx, px, py, w, h, img, lines) {
   ctx.textBaseline = "top";
   const tx = x + 8 + 64 + 14;
   const lineH = 18;
-  const rawLines = Array.isArray(lines) ? lines : [lines];
+  const rawLines = wrapped;
   const totalH = rawLines.length * lineH;
   const startY = y + Math.max(8, Math.floor((ch - totalH) / 2));
 

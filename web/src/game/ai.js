@@ -776,46 +776,30 @@ export function tickStrategicCity(app, cityIndex, onRequestComplete = null) {
     (candidate) => candidate?.idx === city.faction,
   );
   if (!faction || faction.active === false || faction.dead) return false;
-  const neighbours = cityNeighbours(sc, city).filter(
-    (neighbour) =>
-      neighbour.faction != null && neighbour.faction !== city.faction,
-  );
-  // 0x3FA9：正式交战的任一邻国都会写工作行首的0xFE威胁标记并
-  // 累加CH；它不要求等于势力+0x19战略目标。玩家无守军边城的TALK38
-  // 因而也不能被target_faction过滤掉。
-  const hostileNeighbours = neighbours.filter((neighbour) =>
-    isAtWar(sc, city.faction, neighbour.faction),
-  );
-  const localStrength = cityLocalStrength(sc, city);
-  // 3FFF只累加非中立敌邻城的+18；候选记录另存的+1不进入CH。
-  // cityLocalStrength的即时计数仍是待移植的占格缓存寿命差异，见AI逆向笔记。
-  const threatTotal = hostileNeighbours.reduce(
-    (sum, neighbour) =>
-      neighbour.faction === 0x18
-        ? sum
-        : (sum + cityLocalStrength(sc, neighbour)) & 0xff,
-    0,
-  );
   const targetIdx = faction.target_faction;
-  // 0x4028：先保留SINARIO邻接低6位，再按本次0x3FA9工作行重算高位。
-  // FE威胁记录置bit7；实际战略目标候选再置bit6。不能读取静态raw高位。
-  const candidates =
-    targetIdx == null || targetIdx === 0xff
-      ? []
-      : neighbours.filter(
-          (neighbour) =>
-            neighbour.faction === targetIdx &&
-            isAtWar(sc, city.faction, targetIdx),
-        );
-  let strategicAttr = 0;
-  if (candidates.length) strategicAttr = 0xc0;
-  else if (hostileNeighbours.length) strategicAttr = 0x80;
+  const candidates = [];
+  let hasHostileNeighbour = false, threatTotal = 0;
+  for (const neighbour of cityNeighbours(sc, city)) {
+    const owner = neighbour.faction === null ? EMPTY_FACTION : neighbour.faction;
+    if (owner === city.faction) continue;
+    // 3FEC→4003: neutral bypasses diplomacy and adds no threat, but
+    // still qualifies as a sortie destination when F19 is exactly 18h.
+    if (owner !== EMPTY_FACTION) {
+      if (!isAtWar(sc, city.faction, owner)) continue;
+      hasHostileNeighbour = true;
+      threatTotal = (threatTotal + cityLocalStrength(sc, neighbour)) & 0xff;
+    }
+    if (owner === targetIdx) candidates.push(neighbour);
+  }
+  // 4028: only an empty work row skips the reinforcement request.
+  const strategicAttr = candidates.length ? 0xc0 : hasHostileNeighbour ? 0x80 : 0;
   city.attr = (cityAttr(city) & 0x3f) | strategicAttr;
-  if (
-    hostileNeighbours.length &&
-    localStrength < 1 &&
-    city.faction === sc.player_faction
-  ) {
+  if (!strategicAttr) {
+    city._aiCooldown = 0;
+    return false;
+  }
+  const localStrength = cityLocalStrength(sc, city);
+  if (localStrength < 1 && city.faction === sc.player_faction) {
     if ((city._aiCooldown ?? 0) > 0) return false;
     const rng = app.originalRng ?? app.activeBattleRng;
     const request = { scenario: sc, clock: app.clock };
@@ -860,13 +844,6 @@ export function tickStrategicCity(app, cityIndex, onRequestComplete = null) {
     return true;
   }
 
-  // 0x4028：没有任何交战邻城时清+857后返回。反之，空城会在
-  // 0x4057选择“战略目标候选”以前直接调用40C9；因此即使+0x19
-  // 暂时没有目标，AI交战空边城仍可向本城编成一支援军。
-  if (!hostileNeighbours.length) {
-    city._aiCooldown = 0;
-    return false;
-  }
   const rememberFormationRequest = () =>
     rememberFactionStrategicCity(
       sc,

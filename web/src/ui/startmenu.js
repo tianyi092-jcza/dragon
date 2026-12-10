@@ -454,9 +454,9 @@ export class StartMenu {
     });
   }
 
-  // ── 自創軍師命名: 頭像前後翻 + 原生輸入框 (最多3個全角漢字或6個英數) + 確定/取消 ──
+  // ── 自創軍師命名: 頭像前後翻 + 原生輸入框 (最多4個全角漢字或8個英數) + 確定/取消 ──
   async _nameDialog(cur = {}) {
-    const w = 336,
+    const w = 384,
       h = 176;
     const px = (640 - w) >> 1,
       py = (400 - h) >> 1;
@@ -466,7 +466,7 @@ export class StartMenu {
     let isDone = false;
 
     // 字符等效寬度計算: 全角字符 (漢字、日文假名、韓文諺文等) 佔 2, 半角英數佔 1
-    const clampVisualWidth = (str, maxUnits = 6) => {
+    const clampVisualWidth = (str, maxUnits = 8) => {
       let width = 0;
       let res = "";
       for (const ch of str) {
@@ -515,7 +515,7 @@ export class StartMenu {
         input.style.boxShadow = "inset 1px 1px 2px rgba(0,0,0,0.35)";
       };
       input.oninput = () => {
-        const clamped = clampVisualWidth(input.value, 6);
+        const clamped = clampVisualWidth(input.value);
         if (input.value !== clamped) input.value = clamped;
         if (errorMsg) {
           errorMsg = null;
@@ -525,8 +525,8 @@ export class StartMenu {
       return input;
     };
 
-    const nameInput = createInput("最多3字");
-    const haoInput = createInput("最多3字");
+    const nameInput = createInput("最多4字");
+    const haoInput = createInput("最多4字");
     overlay.append(nameInput, haoInput);
     document.body.append(overlay);
 
@@ -547,8 +547,8 @@ export class StartMenu {
         el.style.fontSize = `${15 * scaleY}px`;
         el.style.lineHeight = `${ih * scaleY}px`;
       };
-      positionInput(nameInput, px + 144, py + 48, 84, 26);
-      positionInput(haoInput, px + 240, py + 48, 84, 26);
+      positionInput(nameInput, px + 144, py + 48, 108, 26);
+      positionInput(haoInput, px + 264, py + 48, 108, 26);
     };
 
     window.addEventListener("resize", syncPositions);
@@ -572,12 +572,12 @@ export class StartMenu {
       ctx.clearRect(0, 0, 640, 400);
 
       // 外框與雲紋底: 22×12 tiles (外圍 352×192, 內部雲紋 336×176)
-      this._frame(px - 8, py - 8, 22, 12);
+      this._frame(px - 8, py - 8, w / 16 + 1, 12);
       this._cloud(px, py, w, h);
 
       // 頂部黑色底框 (320×88)
       ctx.fillStyle = "#000000";
-      ctx.fillRect(px + 8, py + 8, 320, 88);
+      ctx.fillRect(px + 8, py + 8, w - 16, 88);
 
       // 頭像 (64×64)
       if (img) ctx.drawImage(img, 0, 0, 128, 128, px + 16, py + 20, 64, 64);
@@ -594,14 +594,14 @@ export class StartMenu {
       this._text("後 ▼", px + 88, py + 56, nextHov ? 14 : 15);
 
       // 標籤
-      this._text("軍師名", px + 158, py + 24, 15);
-      this._text("別　號", px + 254, py + 24, 15);
+      this._text("軍師名", px + 174, py + 24, 15);
+      this._text("別　號", px + 294, py + 24, 15);
 
       // 規則或錯誤提示 (置於黑框下方雲紋區域)
       ctx.font = '13px "Noto Serif TC","PMingLiU",serif';
       const msg = errorMsg
         ? `！${errorMsg}`
-        : "※ 軍師名必填，別號可留空；各限3個漢字或6個英數";
+        : "※ 軍師名必填，別號可留空；各限4個漢字或8個英數";
       ctx.fillStyle = errorMsg ? "#ff5533" : "#ecd088";
       const tw = ctx.measureText(msg).width;
       ctx.fillText(msg, px + ((w - tw) >> 1), py + 110);

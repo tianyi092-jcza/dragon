@@ -71,7 +71,7 @@ function chooseChapterPortrait(choice, chapterId, generalId) {
       <p id="definition-portrait-filter-status" role="status">符合 {{ filteredPortraits.length }}／{{ model.definitions.library.length }} 項。基表與章節共用此ID篩選，不分大小寫；不改已選引用、不讀取或保存。</p>
       <ElForm id="definition-form" label-position="top" :model="model.definitions.form" @submit.prevent="actions.saveDefinition()">
         <p id="definition-selected">{{ model.definitions.form.generalId ?? '新增模式：保存後由服務分配ID' }}</p>
-        <ElFormItem label="姓名" prop="name"><ElInput id="definition-name" :model-value="model.definitions.form.name" :disabled="busy || model.definitions.locked" @input="actions.setDefinitionField('name',$event)" /></ElFormItem>
+        <ElFormItem label="姓名" prop="name"><ElInput id="definition-name" placeholder="最多5字" :model-value="model.definitions.form.name" :disabled="busy || model.definitions.locked" @input="actions.setDefinitionField('name',$event)" /></ElFormItem>
         <ElFormItem label="字（可空）" prop="hao"><ElInput id="definition-hao" :model-value="model.definitions.form.hao" :disabled="busy || model.definitions.locked" @input="actions.setDefinitionField('hao',$event)" /></ElFormItem>
         <div class="module-toolbar">
           <ElButton id="definition-portraits" :disabled="busy || model.definitions.locked" @click="actions.definitionPortraits()">讀取共用頭像清單</ElButton>

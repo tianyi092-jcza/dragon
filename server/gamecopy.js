@@ -36,7 +36,7 @@ const LIBRARY_ABILITY_FIELDS = ['siege', 'field', 'naval', 'force', 'lead', 'pol
 function generalText(value, required) {
   if (typeof value !== 'string' || !value.isWellFormed()) fail(422, 'COPY_GENERAL');
   const text = required ? value.trim().normalize('NFC') : value.normalize('NFC');
-  if (required && !text) fail(422, 'COPY_GENERAL');
+  if (required && (!text || [...text].length > 5)) fail(422, 'COPY_GENERAL');
   if ([...text].some(c => { const n = c.codePointAt(0); return n < 32 || n >= 127 && n <= 159; })) fail(422, 'COPY_GENERAL');
   return text;
 }

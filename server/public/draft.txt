@@ -1523,9 +1523,10 @@ export function installDraftEditor({ api, authority, work, isBusy, publish, game
     })) }));
   }
   function generalName(value) {
-    // 与库层同规则：非空 NFC＋无效字元拒绝；长度不另设限（renameGeneral 同口径）；
+    // 与库层同规则：姓名按 NFC 计最多五字；
     // 唯一走全库查重（服务端再验一次）。
     if (typeof value !== 'string' || !value.isWellFormed() || [...value].some(c => { const n = c.codePointAt(0); return n < 32 || n >= 127 && n <= 159; }) || !value.trim()) throw new Error('武將姓名不可空白或含無效字元。');
+    if ([...value.trim().normalize('NFC')].length > 5) throw new Error('武將姓名最多五個字。');
     return value.trim().normalize('NFC');
   }
   function generalHao(value) {

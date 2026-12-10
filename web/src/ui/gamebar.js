@@ -707,11 +707,10 @@ export class GameBar {
     const sc = this.app.scenario;
     if (!sc) return;
 
-    const W = innerWidth;
-    const pw = 224;
-    const ph = 240;
     const res = this.panelRect("res");
-    const px = res ? res.x : W - pw - 4;
+    const pw = res?.w ?? this.panelRect("mini")?.w ?? 256;
+    const ph = 224;
+    const px = res ? res.x : innerWidth - pw + 4;
     const targetY = res ? res.y + res.h + 8 : 36;
     let py = targetY;
     if (targetY + ph > innerHeight - 8) {
@@ -719,7 +718,7 @@ export class GameBar {
     }
 
     if (this._gf) {
-      this._drawWindow(ctx, px - 8, py - 8, 14, 15, "cloud");
+      this._drawWindow(ctx, px - 8, py - 8, pw / 16, ph / 16, "cloud");
     } else {
       ctx.fillStyle = NAVY;
       ctx.fillRect(px, py, pw, ph);
@@ -808,7 +807,7 @@ export class GameBar {
 
     // 3. 下方 6 队编制
     ctx.fillStyle = "#000000";
-    ctx.fillRect(x + 8, y + 86, 192, 120);
+    ctx.fillRect(x + 8, y + 86, pw - 32, 120);
 
     const unitNames = ["主將", "前鋒", "左翼", "右翼", "左備", "右備"];
     const units = this._getLegionUnits(legion);
@@ -834,24 +833,23 @@ export class GameBar {
       ctx.font = DIN;
       ctx.fillStyle = "#ffffff";
       const s = `${u.troops ?? 0}`;
-      ctx.fillText(s, x + 196 - ctx.measureText(s).width, uy);
+      ctx.fillText(s, x + pw - 28 - ctx.measureText(s).width, uy);
       ctx.font = FONT;
     });
   }
 
   _hitLegionDetailPanel(px, py) {
     if (!this.marchingOrder && !this.viewingLegion) return false;
-    const W = innerWidth;
-    const pw = 224;
-    const ph = 240;
     const res = this.panelRect("res");
-    const px0 = res ? res.x : W - pw - 4;
+    const pw = res?.w ?? this.panelRect("mini")?.w ?? 256;
+    const ph = 224;
+    const px0 = res ? res.x : innerWidth - pw + 4;
     const targetY = res ? res.y + res.h + 8 : 36;
     let py0 = targetY;
     if (targetY + ph > innerHeight - 8) {
       py0 = res ? res.y : 36;
     }
-    return px >= px0 && px < px0 + pw && py >= py0 && py < py0 + ph;
+    return px >= px0 - 8 && px < px0 - 8 + pw && py >= py0 - 8 && py < py0 - 8 + ph;
   }
 
   /** 绘制底部统一规格信息提示窗口 (480×80, 30×5 tiles, 黑底金框 + NPC 头像 + 白字折行) */
@@ -2794,7 +2792,7 @@ export class GameBar {
     if (!me) return;
     const { money, cav, arc, inf } = this.imgs;
     if (this._gf) {
-      this._drawWindow(ctx, p.x - 8, p.y - 8, 14, 13, "cloud");
+      this._drawWindow(ctx, p.x - 8, p.y - 8, p.w / 16, 13, "cloud");
     } else {
       ctx.fillStyle = NAVY;
       ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -2852,7 +2850,7 @@ export class GameBar {
     const trust = sc.trust ?? 0;
     const bx = p.x + 8,
       by = ty + 20,
-      bw = 192;
+      bw = p.w - 32;
     ctx.fillStyle = "#050505";
     ctx.fillRect(bx, by, bw, 8);
     ctx.fillStyle = trust <= 32 ? "#ff3333" : "#dd0000";
@@ -2860,7 +2858,7 @@ export class GameBar {
     ctx.fillRect(bx, by + 3, barWidth, 2);
     // 資金 / 預備兵 (原版规格: 黑底框 + 红底剪影图标 + 白色数值)
     ctx.fillStyle = "#000000";
-    ctx.fillRect(p.x + 8, p.y + 112, 192, 72);
+    ctx.fillRect(p.x + 8, p.y + 112, p.w - 32, 72);
 
     ctx.font = FONT;
     ctx.fillStyle = CREAM;
@@ -2894,7 +2892,7 @@ export class GameBar {
       ctx.font = DIN;
       const s = `${val}`;
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(s, p.x + 196 - ctx.measureText(s).width, iy);
+      ctx.fillText(s, p.x + p.w - 28 - ctx.measureText(s).width, iy);
       ctx.font = FONT;
     });
   }

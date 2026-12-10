@@ -125,7 +125,7 @@ function cancelEdit() { editing.value = null; failure.value = ''; }
 // 只校驗作者本次改動：導入來的原版 0 值（專長 0 合法）不改就不拦。
 function validate(row, patch) {
   if (patch.name !== undefined) {
-    if (!patch.name) return '姓名不可空白。';
+    if (!patch.name || [...patch.name].length > 5) return '姓名須為一至五個字。';
     if (loaded.value.some(item => item.generalId !== row.generalId && generalName(item.name) === patch.name)) return '姓名「' + patch.name + '」已被其他武將使用。';
   }
   for (const [key, value] of Object.entries(patch.ability ?? {})) {
@@ -224,7 +224,7 @@ watch([albumPage, albumSearch], () => { if (albumGrid.value) albumGrid.value.scr
             <template v-else-if="column.key === 'actions'"><ListRowActions :editing="editing === row.generalId" :busy="busy" :locked="locked" @save="save(row)" @cancel="cancelEdit()" @edit="startEdit(row)" /></template>
             <template v-else-if="column.key === 'suicide'"><ElCheckbox v-if="editing === row.generalId" v-model="form.suicide" data-input="suicide" :disabled="busy" /><span v-else>{{ suicideLabel(row.suicideOnCapture) }}</span></template>
             <template v-else-if="column.type === 'number'"><ElInputNumber v-if="editing === row.generalId" v-model="form.ability[column.key]" controls-position="right" :data-input="column.key" :min="0" :max="15" :step="1" :disabled="busy" /><span v-else>{{ row.ability?.[column.key] ?? '—' }}</span></template>
-            <template v-else><ElInput v-if="editing === row.generalId" v-model="form[column.key]" :data-input="column.key" :disabled="busy" /><span v-else>{{ column.key === 'name' ? (row.name ?? '未配置') : (row[column.key] || '—') }}</span></template>
+            <template v-else><ElInput v-if="editing === row.generalId" v-model="form[column.key]" :placeholder="column.key === 'name' ? '最多5字' : undefined" :data-input="column.key" :disabled="busy" /><span v-else>{{ column.key === 'name' ? (row.name ?? '未配置') : (row[column.key] || '—') }}</span></template>
           </div>
         </template>
       </ElTableColumn>

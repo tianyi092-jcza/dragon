@@ -61,7 +61,7 @@ function abilityValue(value) {
 function fieldValue(key, value) {
   if (key === 'name') {
     const name = text(value).trim();
-    if (!name) throw new RangeError('general name required');
+    if (!name || [...name].length > 5) throw new RangeError('general name requires 1–5 characters');
     return name;
   }
   if (key === 'zi' || key === 'hao') return text(value);
