@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-10T04:02:00.846Z",
+  "createdAt": "2026-12-10T05:52:28.707Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "1b06d72fffdc6dcf7a00394722ff3a9ce152d5427a1b981bc73eb258eec45f1c",
+  "programDigest": "04f439a9ad0ee1a0cba1cee86f6c46564480168d4e429385589ee26f0c0de5bd",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -50,7 +50,7 @@
     "臥龍傳-重構-1.6.wolongpack"
   ],
   "fileCount": 1564,
-  "byteLength": 503735012,
+  "byteLength": 503736001,
   "files": [
     {
       "path": "LICENSE",
@@ -7614,9 +7614,9 @@
     },
     {
       "path": "program/src/content/authoring/generaldefinitions.js",
-      "byteLength": 21095,
-      "md5": "d840799d99e7679a6124b17cac36f84f",
-      "sha256": "134867e66e705865aafe570df5f7a5e82ba03d07060462fc7a0144295e723df5"
+      "byteLength": 21136,
+      "md5": "c535bfcd07d2dd3179a995b2522a5686",
+      "sha256": "179d6b09c3d5a54fc7d8945c28dba3280c9a797b4b478d792394786ce625076f"
     },
     {
       "path": "program/src/content/authoring/mapcompile.js",
@@ -7890,9 +7890,9 @@
     },
     {
       "path": "program/src/game/ai.js",
-      "byteLength": 224995,
-      "md5": "7c6b8070a441bff809c912270abaf39f",
-      "sha256": "6b3b5ce9a649dcb6e56f615e16a0f63c6fdaa8562624c5f73ab9857e94896d28"
+      "byteLength": 224090,
+      "md5": "db789c5f0c3e372270c42d00343c7d67",
+      "sha256": "5163c72bdf1c3f912469633927b7fad127ee41b80e4dab4d83ff6c81afd9352c"
     },
     {
       "path": "program/src/game/autobattle.js",
@@ -8880,9 +8880,9 @@
     },
     {
       "path": "program/src/ui/audienceview.js",
-      "byteLength": 8525,
-      "md5": "f55d9ea805fa11fe0abf50552eb28f32",
-      "sha256": "bbc37a472ca83206e7e4878b02c532c8b41f112f99951db7b9f38bd19cce55cb"
+      "byteLength": 9499,
+      "md5": "50023a267f9134cbfe37c9b41800d946",
+      "sha256": "6548391d722521530ce431409101961ab22102cc7fd84d2ddc01ec86005e72cd"
     },
     {
       "path": "program/src/ui/battledialogue.js",
@@ -8946,9 +8946,9 @@
     },
     {
       "path": "program/src/ui/gamebar.js",
-      "byteLength": 95873,
-      "md5": "d2b3db92503f4c730bd85f47e08b7313",
-      "sha256": "deaa52a1b992728aaaedcc0baa73ef6feec2f29ed7a2578146b67fbb1ae76eb3"
+      "byteLength": 95972,
+      "md5": "a362f8a7051fa1f7c2c35794716484e5",
+      "sha256": "598af84442ed44daaedef169152807f70977347a2d322c286438f045fb3fddc1"
     },
     {
       "path": "program/src/ui/gamebarimages.js",
@@ -9006,9 +9006,9 @@
     },
     {
       "path": "program/src/ui/mappanellayout.js",
-      "byteLength": 3419,
-      "md5": "25c87e43561f4a4f91de6597d70fbff8",
-      "sha256": "52622c595059368d8d9a080ed1394300eafab0d094aadafc9c875de1b44c2e82"
+      "byteLength": 3474,
+      "md5": "4025dca761f5f62f5478334b9b3b6a8f",
+      "sha256": "0b8138eb9b0e9d9d82c04e2b7b72c48cebdd2d3b7148eddda308852a77129cbd"
     },
     {
       "path": "program/src/ui/marchorders.js",
@@ -9060,9 +9060,9 @@
     },
     {
       "path": "program/src/ui/startmenu.js",
-      "byteLength": 43100,
-      "md5": "9286eac6c5d5b05942fb87ed827ef263",
-      "sha256": "08d9ae2eec09762b098eade0e39274ccf8f65c8e96f6bda03d75323a4a08d948"
+      "byteLength": 43110,
+      "md5": "c4ee81026a08a049f0e280f332340f02",
+      "sha256": "5052662a2461381122d6eaac4e63c38b5fcb3be7749f9a35e1dee0d687287fa0"
     },
     {
       "path": "program/src/ui/strategicmessagequeue.js",
@@ -9085,8 +9085,8 @@
     {
       "path": "program/static-release.json",
       "byteLength": 211741,
-      "md5": "17a54ee395c59ec75012785365a7f1a9",
-      "sha256": "1b06d72fffdc6dcf7a00394722ff3a9ce152d5427a1b981bc73eb258eec45f1c"
+      "md5": "14b843be7b2939ab362a76375f3671a6",
+      "sha256": "04f439a9ad0ee1a0cba1cee86f6c46564480168d4e429385589ee26f0c0de5bd"
     },
     {
       "path": "program/talk.json",
@@ -9102,9 +9102,9 @@
     },
     {
       "path": "resources/app/RELEASES.md",
-      "byteLength": 12417,
-      "md5": "1a4c6c679c50e51009b63fea38be0a04",
-      "sha256": "04512ec44ca54626806062180d0b9ef804a9f0db5a389cfe76ad0b46586b31fa"
+      "byteLength": 13132,
+      "md5": "9f5528e70bbf14e1c04e73f0686f4a6b",
+      "sha256": "902edce37619f0380110d33c90e21c1ea0fcd86f638fb6da5ee5e3d2d170e388"
     },
     {
       "path": "resources/app/assets/wolong-256.png",
@@ -9439,8 +9439,8 @@
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 272999068,
-    "md5": "8c4af6fbdcd7b978ba9c718c5d27c92a",
-    "sha256": "f263599ba65b3d6ded825c535b48f9f4e0c79ace96503bff7185118d7768cfde"
+    "byteLength": 272999380,
+    "md5": "72f83b72e2ab68386eb4ee31e41a6d73",
+    "sha256": "9341bae1079d04863a11a931e30953d9b79b3c13464d17aac5a4e3c39be2074e"
   }
 }
