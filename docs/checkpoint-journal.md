@@ -2,15 +2,15 @@
 
 長期架構、約定與命令見[專案記憶](../AGENTS.md)；本頁只記批次結果、除錯過程、失敗嘗試、驗證缺口與下一步。以下數字是當次驗證結果，不是即時狀態或下一次操作的授權。
 
-## 當前主線狀態（2026-12-08 最後一次核對）
+## 當前主線狀態（2026-12-10 最後一次核對）
 
 | 項 | 值 |
 | --- | --- |
-| 玩家靜態 | `STATIC_RELEASE_SHA256=49e2042d…`（前綴同 digest）、`STATIC_SOURCE_SHA256=30d71545…`，dist 1478 檔 |
-| 編輯器 | `dragon-editor-publication:water-7d3cd63`、`EDITOR_DEPLOYMENT_ID=water-7d3cd63` |
+| 玩家靜態 | `STATIC_RELEASE_SHA256=1b06d72f…`（前綴同 digest）、`STATIC_SOURCE_SHA256=30d71545…`，dist 1478 檔／117.32 MiB |
+| 編輯器 | `dragon-editor-publication:water-cd2bade`（image `9020dcdb…`）、`EDITOR_DEPLOYMENT_ID=water-cd2bade` |
 | 玩家容器 | `dragon-player:standalone-5242fa4`（`/srv/dragon/dist` 唯讀 bind mount） |
 | 正式內容 | 《臥龍傳·重構》`ordinal 1.6`、`releaseId e0292c29…`、19 章、registry `generation 7`、分發帳本 `7/7/null` |
-| 單機版 | `standalone/releases/0.1.0.json`：`programDigest 49e2042d…`、1563 檔／480.4 MiB、zip `272,997,887` 位元組、sha256 `6624988f…`、隨包《臥龍傳·重構 1.6》 |
+| 單機版 | `standalone/releases/0.1.0.json`：`programDigest 1b06d72f…`、1564 檔／480.4 MiB、zip `272,999,068` 位元組、sha256 `f263599b…`、隨包《臥龍傳·重構 1.6》 |
 | 單機版分發 | GitHub Release `standalone-0.1.0`（asset `wolong-0.1.0.zip`，同一 sha256） |
 | 內容待辦 | 武將「字」仍全空（466 條 `zi:""`、2432 槽 `zi`=0），填字後再發須重新確認（會換 releaseId、廢存檔） |
 
@@ -58,18 +58,21 @@
 
 只改 `AGENTS.md`（長期事實／命令／架構／坑點）與本頁（批次與缺口）；早期批次合併為下表，未重跑產品或巡檢生產。
 
-### 7. 單機版開場：每次啟動都播、刷新從頭播、人物 GIF 永久循環（待部署）
+### 7. 單機版開場：二次載入到片尾、人物 GIF 永久循環、刷新從頭播（`cd2bade`，已上線）
 
-- **需求（用戶 m1149／m1151）：** ①二次開啟不再跳過開場；②右上「重新播放」要從頭播動畫與音樂；③人物 GIF 任何時候都不能停、一直循環。
-- **改動：** `web/intro/app.js` 殼內不再讀寫「看過」旗標（`wolongShell.intro` 分支刪除，網頁版 `sessionStorage` 行為不變），因此每次啟動與每次 `location.reload()` 都完整播；人物圖統一走 `characterSrc()`＝GIF（只有 `prefers-reduced-motion` 退回靜態圖），`begin()`／`showFinished()` 都用它，跳過與回標題後仍是循環 GIF。`standalone/main.js` 刪掉 `wolong:intro-seen`／`mark-seen` 兩個 IPC 與 `INTRO_SEEN`，並加 `webPreferences.autoplayPolicy: 'no-user-gesture-required'`（否則自動播放被擋時會停在「開始播放」按鈕）；`standalone/preload.cjs` 刪掉 `intro` 橋。
-- **驗證（dev Electron + Playwright，`scripts-tmp/verify-intro-replay.mjs`）：** 首次啟動 `phase=intro`／`playing=true`／人物為 `.gif`；跳過後人物仍是 `.gif`；點「重新播放」→ reload 後 `phase=intro`、`playing=true`、`time≈2.9`；同一資料目錄二次啟動同樣 `intro`+`playing`（原先行為是直接 `idle` + 靜態圖）；`showFinished()` 後仍是 `.gif`。殼安全 25 項與武將編輯 UI 回歸仍全綠。
-- **注意：** GIF 檔本身 `NETSCAPE2.0 loop=0`（無限循環），所以「停了」不是檔案問題，而是之前 `seen` 分支把 `src` 換成靜態圖。跳過（`skip`）仍會靜音，這是既有語意，未改。
+- **需求（用戶 m1197 定案）：** 二次載入不播背景過場、直接到最終，但人物動畫任何時候都在動；右上「重新播放」從頭播動畫與音樂。用戶 m1206：「你可以WEB端和單機版同步，保持一致」→ 本次一併部署網頁版。
+- **改動：** 恢復 `intro.seen` 旗標（殼存 SQLite `app_state.intro.seen`／網頁存 `sessionStorage`）→ 二次載入走 `finish()` 直接片尾；人物圖統一 `characterSrc()`＝GIF（僅 `prefers-reduced-motion` 用靜帧），`begin()`／`showFinished()`／mount 初始都用它；`replay` 改「先清旗標再 reload」（殼新增 `wolong:intro-forget`，網頁 `sessionStorage.removeItem`）；`standalone/main.js` 恢復 `intro-seen`／`mark-seen` IPC 並加 `autoplayPolicy:'no-user-gesture-required'`；`preload.cjs` 的 `intro` 橋＝`{seen, markSeen, forget}`。
+- **失敗嘗試：** 中途版 `23b919e` 把旗標整個刪掉＝每次啟動都播，與 m1197「二次載入直接到最終」不符，已由 `cd2bade` 推翻。「人物不動」的根因不是 GIF（檔內 `NETSCAPE2.0 loop=0` 本就無限循環），而是舊 `seen` 分支把 `character.src` 換成靜態 `character-aligned-still.png`。
+- **驗證：** `scripts-tmp/verify-intro-replay.mjs`（一次性）二次啟動 `phase=idle/time=31.55/character=.gif`；點「重新播放」→ `phase=intro/time≈3.48/playing=true/muted=false`；跳過與展示後仍 `.gif`。殼安全 25 項、武將編輯 UI 回歸全綠。
+- **上線（網頁同步）：** 靜態 `1b06d72f…`（sourceTree `30d71545…`、1478 檔／117.32 MiB）、編輯器 `water-cd2bade`（image `9020dcdb…`）；`STATIC_PATH_PREFIX` 與 nginx 唯一 digest 塊同值、`dist` 用 `rsync -a --delete` 覆蓋。驗證：`static-release.json` sha＝`1b06d72f…`、editor `/` 200、`/api/session` 401、player `/` 200、registry 仍 `generation 7`／1.6、容器 `started`+`distribution-idle`、線上 `intro/app.js` 含 `characterSrc()`。
+- **單機重打：** 從 VPS `tar` 回 `dist` 覆蓋本機（本機 autocrlf 會使 digest 對不上線上），`build_standalone_release --with-packs --zip` → `programDigest 1b06d72f…`、1564 檔、zip `272,999,068` 位元組／sha256 `f263599b…`，`gh release upload --clobber` 已覆蓋 asset；打包 exe 冒煙 `/index.html` 200、intro 取到 `wolong_sleeves_aligned.gif`、zip 內 `connect-src 'self' blob:`。
+- **備份：** `publication.env.bak-20261210T035839Z`、`.env.bak-20261210T035839Z`、`dragon-editor.conf.bak-20261210T035839Z`。
 
 ## 近期已上線（保留可複用結論）
 
 | 批次 | 結論 |
 | --- | --- |
-| 開場跳過與第二次啟動（`4bfa09c`，**已被下節第 7 條取代**） | `finish()` 直接 `releaseMenu()` 這條修正保留（原本靠下一幀 rAF，跳過後選單永不出現）；「殼內記 `intro.seen` 並跳過開場」的做法已由用戶 m1149／m1151 推翻。 |
+| 開場跳過與第二次啟動（`4bfa09c`） | `finish()` 直接 `releaseMenu()` 這條修正保留（原本靠下一幀 rAF，跳過後選單永不出現）。「殼內記 `intro.seen` 跳過開場」在 m1149／m1151 被推翻、m1197 又定案回來：**二次載入到片尾、人物 GIF 永循環、刷新從頭播**（第 7 條，`cd2bade` 已上線）。 |
 | 單機首頁／設定頁與靜態同步（`6c58bb0`） | 單機首頁＝網頁首頁（書法開場＋地圖＋通知＋本機劇本下拉），右上齒輪進設定（伺服器／遊戲列表／武將編輯）；殼分支以 `globalThis.wolongShell` 門控，網頁行為不變。 |
 | 靜態重新部署與編輯器重建（`f6c770d`） | 編輯器起不來的兩個真因：`trialweb.txt` 未重建 → `INSTALLED_PROGRAM_INVALID`；主機 checkout 檔案 `600` → 容器 EACCES（已在 `Dockerfile.publication` 加 `chmod -R a+rX /app`）。 |
 | 開場至標題（`57b84af`） | 音樂就緒≠選單可操作：首頁沿用中央載入提示，直到「新遊戲：是／否」繪妥並綁定輸入。 |
