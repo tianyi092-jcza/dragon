@@ -37,6 +37,8 @@
 - 整頁不滾、資料區滾；列表固定表頭、可跳頁，讀／編輯同寬。載入回饋、保存後重讀與控制項細則見[布局規範](docs/editor-ui-layout-spec.md)、[框架殼](docs/editor-framework-shell.md)。玩家 Canvas 的右鍵與 hold 不套用到編輯器。
 - 編輯器／地圖任務先核[產品設計](docs/game-editor-design.md)、[工程合同](docs/game-editor-technical-design.md)、[遷移計畫](docs/game-map-migration-plan.md)、[准入原證](docs/re-notes-editor-map-admission.md)及相關 SKILL。設計不是實施授權；新機制證據回流 SKILL／re-notes，不只留在 journal。
 
+**玩家對白（Web 展示約定，非原版機制）**：TALK 原行不是句界。`web/src/ui/speechlayout.js` 保留顏色、數字字型與句末標點；一句不拆行，先擴框，達視窗上限才只縮該句。戰術 DOM 按同一句界、用實際 DOM 字寬排版。`audienceview.js` 統一內政、外交、宣戰、停戰、協助與君主出陣：上下框分靠插畫左上／右下，空間足夠時各搭邊 8px，矮窗優先利用兩側。不改消息順序、選項或計時。
+
 ## 4. 重要工程坑點
 
 - 開發狀態唯一目錄為 `E:/Dragon/web-port/.dragon-analysis/basemaps-dev-store`，不重建、不另設庫。`8443/play` 只重定向到 `8444` 正式玩家 reader；本地分發桶不連生產，`8321` 只供靜態引擎。測試用系統臨時目錄、記憶體 SQLite／mock IndexedDB 或全新瀏覽器 profile；禁止自動化讀寫 `E:/Dragon/Dragon/SAVE.DAT` 或使用者存檔。
@@ -47,8 +49,8 @@
 - 盤點磁碟時區分玩家包、正式內容、建置目錄、鏡像層及備份；硬連結與共享層不能重複計算。清理前逐項核對現役服務、回退目的版本、nginx 別名與掛載；以清理前後根分區可用量計算實際收益。歷史收據不代表某個鏡像或目錄仍在，也不是再次清理的授權。
 - 檔案 `600` 權限會讓容器（`USER node`）EACCES 而整站 502：主機 `core.fileMode=false` 不會自動修 checkout 權限，映像已在 `vps/Dockerfile.publication` 加 `chmod -R a+rX /app`；排查先看主機檔案權限，不要先懷疑 COPY 漏檔。
 - `EDITOR_SINGLE_USER=1` 只免除新會話期限，不免登出、撤銷、權限與 CSRF。提交、推送、部署、真實資料遷移各別授權；Git 遠端 `github`，當次操作當次核對，不覆蓋其他會話改動。
-- 本機 `node tools/prepare_deploy.mjs` 的 inventory digest **不等於** VPS `vps/manual-static-build.sh`（本機 `core.autocrlf=true` 會給未宣告 `eol` 的文字檔補 CRLF，`sourceTreeDigest` 卻相同）。要與線上一致的 `programDigest`（單機包用）必須先取 VPS 產的 dist 覆蓋本機 `dist/`。
-- 單機包不要走 `standalone/tools/seed-dev.mjs`：它只吃單 `runtime-*.json` 的 v1 發佈目錄，章節世界一個 release 目錄有 20 個 `runtime-*.json`。改從生產 `/play-api/v1/package` 取包。
+- 本機 `node tools/prepare_deploy.mjs` 的 inventory digest **可能不同於** VPS `vps/manual-static-build.sh`（本機 `core.autocrlf=true` 會給未宣告 `eol` 的文字檔補 CRLF，`sourceTreeDigest` 卻相同）。要與線上一致的 `programDigest`（單機包用）必須先取 VPS 產的 dist 覆蓋本機 `dist/`。
+- 單機引擎與桌面殼分開更新。`standalone/store/engineupgrade.mjs` 依清單長度／SHA 重用隨包檔或下載缺件，整批入庫才切換；目前進程固定讀啟動時的引擎。更新結果留在進度框，成功後由玩家確認重啟。殼／更新器自身改動需換完整 ZIP，保留原 `data/`。章世界遊戲包取生產 `/play-api/v1/package`，不用只支援舊格式的 `seed-dev.mjs`。
 - 殼的頁面 CSP 收緊時 `connect-src` 必須含 `blob:`（章節資源由 `playerpack` 建成 blob URL 再由引擎 `fetch`），否則單機版「選章節→確定軍師→載入遊戲」報 `Failed to fetch`。改 CSP 後要跑「進遊戲」這條最長路徑，不能只看首頁與 registry。
 
 ## 5. 常用命令與分級驗證
@@ -74,7 +76,9 @@ node tools/verify_player_restore_browser.mjs
 # 實際本地發布樣本（指定遊戲、隔離玩家存檔）
 node tools/prepare_deploy.mjs
 node tools/verify_dev_formal_site.mjs <本地發布遊戲UUID>
-# 單機版：構建（殼改動必重打；programDigest 不變時只換 resources/app）與發佈
+# 對白與升級器定向回歸（另以 verify_battle_panel_layout.mjs 驗真實瀏覽器）
+node --test tools/verify_dialog_autowrap.mjs tools/verify_exit_confirm_dialog.mjs tools/verify_battle_dialogue_presentation.mjs standalone/tools/verify-engine.mjs
+# 單機正式包：先同步 VPS dist；核 ZIP 與 releases/0.1.0.json，再依授權上傳
 node standalone/tools/build_standalone_release.mjs --with-packs --zip
 gh release upload standalone-0.1.0 standalone/releases/wolong-0.1.0.zip --clobber
 ```
