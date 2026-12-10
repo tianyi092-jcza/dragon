@@ -1,12 +1,12 @@
 {
   "product": "臥龍傳·重構（單機版）",
   "version": "0.1.0",
-  "createdAt": "2026-12-10T05:52:28.707Z",
+  "createdAt": "2026-12-10T06:38:01.676Z",
   "platform": "win32-x64",
   "minimumWindows": "10.0.1903",
   "greenPackage": true,
   "electron": "^45.6.1",
-  "programDigest": "04f439a9ad0ee1a0cba1cee86f6c46564480168d4e429385589ee26f0c0de5bd",
+  "programDigest": "dc1d48da328882386a2fe26db149826e759e1b9e33bb7fdbb53566cdf5e34451",
   "stripped": [
     "src/editor/builtinentityhistory.generated.js",
     "src/editor/builtinentitysource.generated.js",
@@ -49,8 +49,8 @@
   "packs": [
     "臥龍傳-重構-1.6.wolongpack"
   ],
-  "fileCount": 1564,
-  "byteLength": 503736001,
+  "fileCount": 1565,
+  "byteLength": 503732516,
   "files": [
     {
       "path": "LICENSE",
@@ -3606,9 +3606,9 @@
     },
     {
       "path": "program/index.html",
-      "byteLength": 34646,
-      "md5": "6370bd74ef39276855faece53835c3c0",
-      "sha256": "5fa5932aa6d3146168dcb4c48e4857859dafe9258ceb1c412be5fbbcadc51e3a"
+      "byteLength": 34592,
+      "md5": "e4954d39058487265631235c968d10fa",
+      "sha256": "d0b0a834603efa7ffa4fd77c6d74f9ccc96515b9691e3720a199c15254027a75"
     },
     {
       "path": "program/intro/app.js",
@@ -8760,9 +8760,9 @@
     },
     {
       "path": "program/src/render/battleview.js",
-      "byteLength": 60050,
-      "md5": "0f901b0536d02b275913d71391efed4b",
-      "sha256": "0183b712412e020ec090991d0f7f99761c46b8e338b92c98e05c9f0f5e9c730f"
+      "byteLength": 60953,
+      "md5": "34cf3ab4cab30dce87fa0cc6b63800ac",
+      "sha256": "22de2e1f6b758368d065059d9eb45d5e1fc942a3fba6f8f25f43d0a17f121d7f"
     },
     {
       "path": "program/src/render/chunkedterrain.js",
@@ -8880,9 +8880,9 @@
     },
     {
       "path": "program/src/ui/audienceview.js",
-      "byteLength": 9499,
-      "md5": "50023a267f9134cbfe37c9b41800d946",
-      "sha256": "6548391d722521530ce431409101961ab22102cc7fd84d2ddc01ec86005e72cd"
+      "byteLength": 6705,
+      "md5": "8d17fa907ffd412c6559df9ca139a9c3",
+      "sha256": "23800ff21a5ce8fbba73e6993f950fe02691be8e6149bf4ed80a25057773bb60"
     },
     {
       "path": "program/src/ui/battledialogue.js",
@@ -8916,9 +8916,9 @@
     },
     {
       "path": "program/src/ui/exitprompt.js",
-      "byteLength": 5073,
-      "md5": "5450c66c64445b575b8b5c34e9308840",
-      "sha256": "ac2b98987ebb895f0a21e393dee081695182256697396b6cdb4be4bbdd9aae85"
+      "byteLength": 5074,
+      "md5": "44eafa6f8b4ed7c913682d9be4b36c4b",
+      "sha256": "c15829790f998a7793fa49d97a7f07e390b750ec1d215a33b9e65a60e80328eb"
     },
     {
       "path": "program/src/ui/financemenu.js",
@@ -8928,9 +8928,9 @@
     },
     {
       "path": "program/src/ui/financeview.js",
-      "byteLength": 6220,
-      "md5": "db3bac754069c82253cbe9c372b9280c",
-      "sha256": "36c6034312e55b356a61007d0d88a9649747560076cccad0283382bfea3a15d4"
+      "byteLength": 4716,
+      "md5": "50472f342cc42652537045732826c347",
+      "sha256": "61cc98479ceb8da41da94430878d101ffb636536886cf1d0f5094b98559726b3"
     },
     {
       "path": "program/src/ui/formationmenu.js",
@@ -8940,15 +8940,15 @@
     },
     {
       "path": "program/src/ui/formationview.js",
-      "byteLength": 6251,
-      "md5": "9fae54acf3da963089fcc17d0e5c4572",
-      "sha256": "1581240fd386f1bd70a55a6f060a554e15002c555f47bfea7d3fe1473094c05a"
+      "byteLength": 4921,
+      "md5": "7e0c427f1ff9fc863b838dc0e219768c",
+      "sha256": "fbda7c9b18c35bc30ffb7071edec19ab8f820222e4c944bb8fe86d07c2bf07b0"
     },
     {
       "path": "program/src/ui/gamebar.js",
-      "byteLength": 95972,
-      "md5": "a362f8a7051fa1f7c2c35794716484e5",
-      "sha256": "598af84442ed44daaedef169152807f70977347a2d322c286438f045fb3fddc1"
+      "byteLength": 95248,
+      "md5": "688766f36b1a7675426f41560fa0b8db",
+      "sha256": "567249ddc58a2dbba6eef5f7e10056a733c844e0c7ed85308ff12e171cceccf3"
     },
     {
       "path": "program/src/ui/gamebarimages.js",
@@ -8994,9 +8994,9 @@
     },
     {
       "path": "program/src/ui/listdialog.js",
-      "byteLength": 14214,
-      "md5": "a033e39e39f071b024a7f8d7300df1f0",
-      "sha256": "5f8138402c13ddafe6205c5d419a5945714c7f7ae2fca9cef79b056676154947"
+      "byteLength": 13320,
+      "md5": "5925d4c448a6bbcbb4611c9fe5639654",
+      "sha256": "61cc088232b81b1a6aff71cda686373ed6998a85999f54105363295b629e3534"
     },
     {
       "path": "program/src/ui/loading.js",
@@ -9018,9 +9018,9 @@
     },
     {
       "path": "program/src/ui/messagecard.js",
-      "byteLength": 6684,
-      "md5": "d7b2cfff591fefc94fbfe854150e3901",
-      "sha256": "ee8a600b2496d00a3a2a649294e545718ca7263add5d33bf88413b63b26fbd6b"
+      "byteLength": 3443,
+      "md5": "a0f95fe8f5492f9df1f040ffdef506fd",
+      "sha256": "9d2ec7f1289c456445ec4ed508f3172543df5d3620d28b483e703df89e9f09e1"
     },
     {
       "path": "program/src/ui/numberkeypad.js",
@@ -9059,6 +9059,12 @@
       "sha256": "eaf4af33ac4f45fecacbaec654fc0d15b29fb33dde706f304f39b3927563000b"
     },
     {
+      "path": "program/src/ui/speechlayout.js",
+      "byteLength": 3153,
+      "md5": "a566366a6b933dc5993ce89ad871f2de",
+      "sha256": "2e28ad89702d335269449006e3909e1673af31cb31460d175ee7e34daecc9a43"
+    },
+    {
       "path": "program/src/ui/startmenu.js",
       "byteLength": 43110,
       "md5": "c4ee81026a08a049f0e280f332340f02",
@@ -9084,9 +9090,9 @@
     },
     {
       "path": "program/static-release.json",
-      "byteLength": 211741,
-      "md5": "14b843be7b2939ab362a76375f3671a6",
-      "sha256": "04f439a9ad0ee1a0cba1cee86f6c46564480168d4e429385589ee26f0c0de5bd"
+      "byteLength": 211884,
+      "md5": "5d1593e44761a665d1408b67defacdc2",
+      "sha256": "dc1d48da328882386a2fe26db149826e759e1b9e33bb7fdbb53566cdf5e34451"
     },
     {
       "path": "program/talk.json",
@@ -9132,9 +9138,9 @@
     },
     {
       "path": "resources/app/main.js",
-      "byteLength": 29393,
-      "md5": "5c5327444decb567c351c8d7061a1748",
-      "sha256": "6a97155021357dff1295f1bd8a4c0876893a1f22b1e08fbb2d2856e61ea2adc0"
+      "byteLength": 29650,
+      "md5": "211ec31a298aa7a7a63feaef98aa268b",
+      "sha256": "e2a23e1cf8d5a5621e92f53561e74ab4b82bd290212e48cf1626687c75bac5da"
     },
     {
       "path": "resources/app/net/packageclient.mjs",
@@ -9150,9 +9156,9 @@
     },
     {
       "path": "resources/app/preload.cjs",
-      "byteLength": 3649,
-      "md5": "add02a801fa7aa18294cd47d091027c7",
-      "sha256": "710ac4d50819342c2b9cd8bd763a8d25865f0b81ec318183cb1c44849e222c64"
+      "byteLength": 3885,
+      "md5": "74ea0a7a173a688b0b1803f734656d80",
+      "sha256": "062536b409cd51219026036f847eaa146c7f98a75ba3a072c055645cc5c69533"
     },
     {
       "path": "resources/app/programtree.mjs",
@@ -9180,15 +9186,15 @@
     },
     {
       "path": "resources/app/shell/library.html",
-      "byteLength": 4875,
-      "md5": "88435c21beca3b5725da63fdd38e4d46",
-      "sha256": "3ba4aba49665fef9e0c4c219dbc906a8fa3bc2cf3cb5a6d504ef4bfc350b49bf"
+      "byteLength": 5275,
+      "md5": "c07bd5112724ddbebeb98598e7e90c7b",
+      "sha256": "1f892bf002172e29e581fd39e265ee96844256aeb7a774455928f7fe3307b495"
     },
     {
       "path": "resources/app/shell/library.js",
-      "byteLength": 25587,
-      "md5": "14b237e68982827b0cd42d0f7780c334",
-      "sha256": "012e469d8e91f4ac88b1cc67329fb2fed789757488a5b1e596755c7b138cb461"
+      "byteLength": 27225,
+      "md5": "bd1cf1b818c56b8ea92b8ca1394aaa2b",
+      "sha256": "fe1817f391e59ebc4639cdaf0ecf7535ce6fe9bcdad0524b9053838f907ddd29"
     },
     {
       "path": "resources/app/store/content.mjs",
@@ -9210,9 +9216,9 @@
     },
     {
       "path": "resources/app/store/engineupgrade.mjs",
-      "byteLength": 4123,
-      "md5": "4bf9ff084c69441bbe62200080d85744",
-      "sha256": "86f1592ce88f5332cda275fd7c04404e73cdeac27aefaa4a00862028ffaedef4"
+      "byteLength": 4448,
+      "md5": "bcf27682522fc0ad363c0eacf3d0bad5",
+      "sha256": "2582ad6ba2f4fddac3d6d25346e0929d690c6e200502551cb108045128d4d59c"
     },
     {
       "path": "resources/app/store/generals.mjs",
@@ -9439,8 +9445,8 @@
   ],
   "zip": {
     "path": "releases/wolong-0.1.0.zip",
-    "byteLength": 272999380,
-    "md5": "72f83b72e2ab68386eb4ee31e41a6d73",
-    "sha256": "9341bae1079d04863a11a931e30953d9b79b3c13464d17aac5a4e3c39be2074e"
+    "byteLength": 272998788,
+    "md5": "9e58d8a50a624bd208cbd95349218a5c",
+    "sha256": "e79febee3412b918b3e22e6cb57caabd234375a63419589feadee8b6df118581"
   }
 }
